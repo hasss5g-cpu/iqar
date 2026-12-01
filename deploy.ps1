@@ -75,15 +75,25 @@ if ($LASTEXITCODE -ne 0) {
 
 $url = if ($Repo -eq "$owner.github.io") { "https://$owner.github.io/" } else { "https://$owner.github.io/$Repo/" }
 Write-Host 'بانتظار اكتمال النشر…'
-for ($i = 0; $i -lt 40; $i++) {
+$built = $false
+for ($i = 0; $i -lt 48; $i++) {
   Start-Sleep -Seconds 5
   $status = (gh api "repos/$owner/$Repo/pages" --jq '.status' 2>$null)
-  if ($status -eq 'built') { break }
-  Write-Host "  الحالة: $status"
+  if ($status -eq 'built') { $built = $true; break }
+  if ($status -eq 'errored') {
+    Write-Host '  إعادة محاولة البناء…' -ForegroundColor Yellow
+    '{}' | gh api -X POST "repos/$owner/$Repo/pages/builds" --input - *> $null
+  } else {
+    Write-Host "  الحالة: $status"
+  }
 }
 
 Write-Host ''
-Write-Host '✓ تم النشر' -ForegroundColor Green
+if ($built) {
+  Write-Host '✓ تم النشر' -ForegroundColor Green
+} else {
+  Write-Host '⚠ لم يكتمل البناء بعد. راجع Settings → Pages في المستودع.' -ForegroundColor Yellow
+}
 Write-Host "رابط الإدارة: $url#/admin"
 Write-Host 'الرقم السري: 545454 (غيّره من الإعدادات)'
 Write-Host "صفحة الروابط: $url#/admin/links"

@@ -4,7 +4,7 @@
 
 import {
   APP_NAME, SESSION_KEY, DEFAULT_PIN, loadDb, saveDb, checkPin, currentMonth,
-  dateLabel, todayISO, monthLabel, escapeHTML as esc,
+  monthLabel, escapeHTML as esc,
 } from './core.js';
 import { icon, brandLockup, toast } from './ui.js';
 import { renderAdmin, bindAdmin } from './admin.js';
@@ -279,9 +279,6 @@ function bootError(message) {
 
 function start() {
   try {
-    if (location.hash.includes('?') && !location.hash.startsWith('#/t/')) {
-      // تجاهل معاملات غير معروفة
-    }
     render();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
@@ -306,5 +303,3 @@ document.addEventListener('keydown', (ev) => {
 window.IQAR = { ctx, get db() { return state.db; } };
 
 start();
-
-export { state, render, dateLabel, todayISO };

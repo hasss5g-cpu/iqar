@@ -116,7 +116,7 @@ function sidebar(db, page) {
         <button class="side-btn" type="button" data-act="lock">${icon('lock')} قفل</button>
         <a class="side-btn" href="#/admin/settings">${icon('settings')} إعدادات</a>
       </div>
-      <p class="side-note">البيانات محفوظة على هذا المتصفح. خذ نسخة احتياطية دورياً من الإعدادات.</p>
+      <p class="side-note">بياناتك محفوظة على هذا المتصفح — خذ نسخة احتياطية دورياً.</p>
     </div>
   </aside>`;
 }
