@@ -655,6 +655,12 @@ body.modal-open { overflow: hidden; }
 .input::placeholder { color: #a8b2ac; }
 .input:focus { outline: none; border-color: var(--green-500); box-shadow: 0 0 0 3px rgba(26, 138, 106, 0.1); }
 .textarea { height: auto; min-height: 86px; padding: 10px 12px; resize: vertical; line-height: 1.7; }
+.static-value {
+  display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 12px;
+  border-radius: 11px; border: 1px solid var(--line); background: var(--card-2);
+  font-size: 13.5px; font-weight: 600; color: var(--green-800);
+}
+.static-value .ico { width: 17px; height: 17px; color: var(--green-600); }
 .field-hint { font-size: 10.5px; color: var(--muted); line-height: 1.5; }
 .form-section-title { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; margin: 16px 0 8px; display: flex; align-items: center; gap: 8px; }
 .form-section-title::after { content: ''; height: 1px; flex: 1; background: var(--line); }
@@ -853,6 +859,7 @@ body.modal-open { overflow: hidden; }
   .icon-btn { width: 42px; height: 42px; }
   .field-label { font-size: 14px; }
   .input { font-size: 16px; height: 48px; }
+  .static-value { height: 48px; font-size: 15px; }
   .textarea { min-height: 110px; }
   .field-hint { font-size: 12px; }
   .summary-item span { font-size: 13px; }

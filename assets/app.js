@@ -3,7 +3,7 @@
    ===================================================================== */
 
 import {
-  APP_NAME, SESSION_KEY, loadDb, saveDb, checkPin, currentMonth,
+  APP_NAME, SESSION_KEY, DEFAULT_PAY_METHOD, loadDb, saveDb, checkPin, currentMonth,
   monthLabel, normalizeDb, escapeHTML as esc,
 } from './core.js';
 import {
@@ -77,6 +77,10 @@ const DEMO_PROPERTY_NAMES = ['عمارة النخيل', 'فيلا الياسمي
 
 function hasAnyData(db = state.db) {
   return !!db && (db.properties.length > 0 || db.tenants.length > 0 || db.payments.length > 0);
+}
+
+function hasNonBankPayments(rawDb) {
+  return Array.isArray(rawDb?.payments) && rawDb.payments.some((p) => p.method !== DEFAULT_PAY_METHOD);
 }
 
 function isPristineDemo(db) {
@@ -196,6 +200,7 @@ async function loadSiteIntoState(site) {
     throw err;
   }
   const remoteDb = remote?.data ? normalizeDb(remote.data) : null;
+  const remoteHadOtherMethods = hasNonBankPayments(remote?.data);
   const localEdited = hasLocalEdits();
 
   if (!remoteDb) {
@@ -227,6 +232,7 @@ async function loadSiteIntoState(site) {
 
   state.db = remoteDb;
   saveDb(state.db);
+  if (remoteHadOtherMethods) await pushVault(state.db);
   cloudRuntime.siteAvailable = true;
   setCloudStatus('synced');
   return 'pulled';
@@ -267,11 +273,13 @@ async function initialCloudSync() {
       const remote = await pullVault();
       if (remote?.data) {
         const remoteDb = normalizeDb(remote.data);
+        const remoteHadOtherMethods = hasNonBankPayments(remote.data);
         if (hasLocalEdits() && isPristineDemo(remoteDb)) {
           await pushVault(state.db);
         } else {
           state.db = remoteDb;
           saveDb(state.db);
+          if (remoteHadOtherMethods) await pushVault(state.db);
         }
       } else {
         await pushVault(state.db);
@@ -293,8 +301,10 @@ async function connectFromLink(syncCode) {
     }
     const remote = await linkVault(syncCode);
     if (remote?.data) {
+      const remoteHadOtherMethods = hasNonBankPayments(remote.data);
       state.db = normalizeDb(remote.data);
       saveDb(state.db);
+      if (remoteHadOtherMethods) await pushVault(state.db);
     } else {
       await pushVault(state.db);
     }
@@ -322,14 +332,19 @@ async function syncNow({ quiet = false } = {}) {
     const remote = await pullVault();
     if (remote?.data) {
       const remoteDb = normalizeDb(remote.data);
+      const remoteHadOtherMethods = hasNonBankPayments(remote.data);
       if (!sameContent(remoteDb, state.db) && canAdoptRemote()) {
         state.db = remoteDb;
         saveDb(state.db);
+        if (remoteHadOtherMethods) await pushVault(state.db);
         setCloudStatus('synced');
         cloudRuntime.busy = false;
         render();
         if (!quiet) toast('تمت المزامنة وتحديث البيانات من السحابة');
         return true;
+      }
+      if (remoteHadOtherMethods && sameContent(remoteDb, state.db)) {
+        await pushVault(state.db);
       }
     }
     setCloudStatus('synced');
@@ -421,8 +436,10 @@ export const ctx = {
     async link(syncCode) {
       const remote = await linkVault(syncCode);
       if (remote?.data) {
+        const remoteHadOtherMethods = hasNonBankPayments(remote.data);
         state.db = normalizeDb(remote.data);
         saveDb(state.db);
+        if (remoteHadOtherMethods) await pushVault(state.db);
       } else {
         await pushVault(state.db);
       }

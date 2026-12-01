@@ -3,7 +3,7 @@
    ===================================================================== */
 
 import {
-  APP_NAME, CURRENCIES, PAY_METHODS, PROPERTY_TYPES, DEFAULT_PIN, DEFAULT_WA_TEMPLATE, DEFAULT_RECEIPT_TEMPLATE,
+  APP_NAME, CURRENCIES, DEFAULT_PAY_METHOD, PROPERTY_TYPES, DEFAULT_PIN, DEFAULT_WA_TEMPLATE, DEFAULT_RECEIPT_TEMPLATE,
   addMonths, buildReceiptNotification, buildReceiptPayload, buildReminder, buildTenantPayload, checkPin, collectionSummary,
   computeTenant, createEmptyDb, currencySymbol, currentMonth, dateLabel, dateTimeLabel, daysBetween, dueDateFor,
   encodePayload, escapeHTML as e, formatMoney, formatNumber, formatPercent, isoOf, lateTenants,
@@ -1215,7 +1215,7 @@ async function handleForm(form, submitter) {
       period: data.period,
       amount: Math.round(amount * 100) / 100,
       paidAt: data.paidAt,
-      method: PAY_METHODS.includes(data.method) ? data.method : PAY_METHODS[0],
+      method: DEFAULT_PAY_METHOD,
       ref: data.ref || '',
       notes: data.notes || '',
       createdAt: new Date().toISOString(),
@@ -1354,7 +1354,11 @@ function openPaymentForm({ tenantId = '', period = '' } = {}) {
         ${field({ label: 'عن شهر', name: 'period', type: 'month', value: selectedPeriod, required: true })}
         ${field({ label: 'المبلغ', name: 'amount', type: 'number', value: remaining ? String(remaining) : String(tenant.rent), required: true, attrs: 'min="1" step="0.01"' })}
         ${field({ label: 'تاريخ السداد', name: 'paidAt', type: 'date', value: todayISO(), required: true })}
-        ${selectField({ label: 'طريقة السداد', name: 'method', value: PAY_METHODS[0], options: PAY_METHODS })}
+        <div class="field">
+          <span class="field-label">طريقة السداد</span>
+          <div class="static-value">${icon('wallet')} ${DEFAULT_PAY_METHOD}</div>
+          <span class="field-hint">تُسجَّل كل الدفعات تلقائياً كتحويل بنكي</span>
+        </div>
         ${field({ label: 'المرجع / رقم الإيصال', name: 'ref', value: '', placeholder: 'اختياري' })}
         ${textareaField({ label: 'ملاحظات', name: 'notes', value: '', rows: 2, span: 2, placeholder: 'اختياري — مثال: دفعة جزئية' })}
       </div>

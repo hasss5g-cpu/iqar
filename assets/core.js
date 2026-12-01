@@ -24,6 +24,7 @@ export const CURRENCIES = {
 
 export const PROPERTY_TYPES = ['عمارة سكنية', 'فيلا', 'شقة', 'مجمع تجاري', 'محل تجاري', 'مكتب', 'أرض', 'أخرى'];
 export const PAY_METHODS = ['نقداً', 'تحويل بنكي', 'شيك', 'نقطة بيع', 'أخرى'];
+export const DEFAULT_PAY_METHOD = 'تحويل بنكي';
 
 export const DEFAULT_WA_TEMPLATE =
   'السلام عليكم {name}،\n' +
@@ -318,7 +319,7 @@ export function normalizeDb(raw) {
       period: /^\d{4}-\d{2}$/.test(String(p.period)) ? String(p.period) : currentMonth(),
       amount: Math.max(0, round2(toNumber(p.amount, 0))),
       paidAt: isValidISO(p.paidAt) ? p.paidAt : todayISO(),
-      method: PAY_METHODS.includes(p.method) ? p.method : 'نقداً',
+      method: DEFAULT_PAY_METHOD,
       ref: String(p.ref || ''),
       notes: String(p.notes || ''),
       createdAt: p.createdAt || new Date().toISOString(),
@@ -980,7 +981,7 @@ export function createDemoDb(today = todayISO()) {
         period: month,
         amount,
         paidAt,
-        method: PAY_METHODS[Math.floor(rand() * PAY_METHODS.length)],
+        method: DEFAULT_PAY_METHOD,
         ref: `RV-${month.replace('-', '')}-${Math.floor(rand() * 900 + 100)}`,
         notes: partialKey ? 'دفعة جزئية — بانتظار استكمال المبلغ' : '',
         createdAt: new Date().toISOString(),

@@ -16,6 +16,7 @@ console.log('— البيانات التجريبية —');
 assert.equal(db.properties.length, 3);
 assert.equal(db.tenants.length, 7);
 assert.ok(db.payments.length > 60, 'يجب أن تحتوي البيانات التجريبية على دفعات كافية');
+assert.ok(db.payments.every((p) => p.method === 'تحويل بنكي'), 'كل الدفعات تحويل بنكي');
 assert.equal(new Set(db.tenants.map((t) => t.publicId)).size, db.tenants.length, 'معرّفات الروابط فريدة');
 
 console.log('— التحصيل الشهري —');
@@ -107,6 +108,7 @@ assert.equal(normalized.settings.pin, '545454');
 assert.equal(normalized.settings.graceDays, 60);
 assert.equal(normalized.settings.legalDays, 3);
 assert.ok(normalized.settings.waTemplate.includes('{details}'));
+assert.equal(normalized.payments[0].method, 'تحويل بنكي');
 assert.equal(normalized.tenants[0].dueDay, 28);
 assert.equal(normalized.tenants[0].publicId.length >= 6, true);
 assert.equal(normalized.payments.length, 1);
