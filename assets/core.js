@@ -597,6 +597,22 @@ export function fillTemplate(template, vars) {
   return String(template || '').replace(/\{(\w+)\}/g, (match, key) => (key in vars ? String(vars[key]) : match));
 }
 
+export function formatUnitLabel(unit, property) {
+  const value = String(unit || '').trim();
+  if (!value) return '';
+  if (/^(شقة|وحدة|محل|مكتب|فيلا|أرض|قطعة|دور|ملحق|استوديو|غرفة|مستودع|معرض|صالة|مخزن|بناية|عمارة)/.test(value)) {
+    return value;
+  }
+  const type = String(property?.type || '');
+  let prefix = 'شقة';
+  if (type.includes('تجاري')) prefix = 'محل';
+  else if (type.includes('مكتب')) prefix = 'مكتب';
+  else if (type.includes('أرض')) prefix = 'قطعة';
+  else if (type.includes('فيلا')) prefix = 'فيلا';
+  else if (type.includes('مستودع')) prefix = 'مستودع';
+  return `${prefix} ${value}`;
+}
+
 export function monthsPhrase(rows) {
   const labels = rows.map((r) => monthLabel(r.month));
   if (!labels.length) return 'الشهر الحالي';
@@ -735,14 +751,15 @@ export function buildReceiptNotification(data, receiptUrl) {
   const payment = data.payment || {};
   const tenant = data.tenant || {};
   const summary = data.summary || {};
-  const unit = tenant.unit ? ` — ${tenant.unit}` : '';
+  const unitLabel = formatUnitLabel(tenant.unit, data.property);
+  const propertyLine = [data.property?.name || '—', unitLabel].filter(Boolean).join(' ');
   const lines = [
     'سند استلام دفعة إيجار',
     `رقم السند: ${data.receiptNo}`,
     `تاريخ السداد: ${dateLabel(payment.paidAt)}`,
     '',
     `المستأجر: ${tenant.name || '—'}`,
-    `العقار: ${data.property?.name || '—'}${unit}`,
+    `العقار: ${propertyLine}`,
     `عن شهر: ${monthLabel(payment.period)}`,
     `المبلغ المستلم: ${formatMoney(payment.amount, currency)}`,
     `طريقة السداد: ${payment.method || '—'}`,

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   buildTenantPayload, collectionSummary, computeTenant, createDemoDb, createEmptyDb, decodePayload,
-  encodePayload, fillTemplate, formatMoney, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
+  encodePayload, fillTemplate, formatMoney, formatUnitLabel, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
   normalizePhone, paymentsCsv, propertyStats, tenantLink, upcomingDues, buildReminder, waLink,
   buildReceiptNotification, buildReceiptPayload, payloadToReceipt, receiptLink, receiptNumber,
 } from '../assets/core.js';
@@ -148,6 +148,8 @@ assert.equal(shortReceiptLink('https://user.github.io/iqar/', 'AbC123xYz9'), 'ht
 const receiptText = buildReceiptNotification(receiptData, 'https://user.github.io/iqar/#/r/zPAYLOAD');
 assert.ok(receiptText.includes('سند استلام دفعة إيجار'));
 assert.ok(receiptText.includes(sara.name));
+assert.ok(receiptText.includes('العقار: عمارة النخيل شقة 102'));
+assert.ok(!receiptText.includes('— شقة 102'));
 assert.ok(receiptText.includes('2,800'));
 assert.ok(receiptText.includes('#/r/zPAYLOAD'));
 assert.ok(receiptText.includes('إدارة عقار'));
@@ -155,6 +157,10 @@ assert.ok(receiptText.includes('نشكركم على سدادكم'));
 
 console.log('— تنسيق —');
 assert.equal(formatMoney(5600, 'SAR'), '5,600\u00a0ر.س');
+assert.equal(formatUnitLabel('2', { type: 'عمارة سكنية' }), 'شقة 2');
+assert.equal(formatUnitLabel('شقة 102', { type: 'عمارة سكنية' }), 'شقة 102');
+assert.equal(formatUnitLabel('4', { type: 'محل تجاري' }), 'محل 4');
+assert.equal(formatUnitLabel('', { type: 'عمارة سكنية' }), '');
 assert.equal(waLink('', 'x'), '');
 
 /* ------------------------- اختبار رسم الواجهات ------------------------- */

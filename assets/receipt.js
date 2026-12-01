@@ -3,7 +3,7 @@
    ===================================================================== */
 
 import {
-  dateLabel, decodePayload, escapeHTML as e, formatMoney, monthLabel, payloadToReceipt,
+  dateLabel, decodePayload, escapeHTML as e, formatMoney, formatUnitLabel, monthLabel, payloadToReceipt,
 } from './core.js';
 import { fetchShortReceipt } from './cloud.js';
 import { badge, brandLockup, brandMark, icon, printHTML } from './ui.js';
@@ -58,7 +58,7 @@ export function renderReceiptSheet(data) {
     <div class="receipt-grid">
       <div class="receipt-row"><span>المستأجر</span><b>${e(tenant.name)}</b></div>
       <div class="receipt-row"><span>العقار</span><b>${e(property.name || '—')}</b></div>
-      <div class="receipt-row"><span>الوحدة</span><b>${e(tenant.unit || '—')}</b></div>
+      <div class="receipt-row"><span>الوحدة</span><b>${e(formatUnitLabel(tenant.unit, property) || '—')}</b></div>
       <div class="receipt-row"><span>عن شهر</span><b>${e(monthLabel(payment.period))}</b></div>
       <div class="receipt-row"><span>طريقة السداد</span><b>${e(payment.method || '—')}</b></div>
       <div class="receipt-row"><span>المرجع / الإيصال</span><b>${e(payment.ref || '—')}</b></div>
