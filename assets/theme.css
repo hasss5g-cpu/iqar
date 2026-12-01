@@ -144,6 +144,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 .btn-gold { background: linear-gradient(180deg, #e7c778, #c9a24a); color: #3a2a06; border-color: #bd953e; box-shadow: 0 10px 22px -14px rgba(163, 122, 35, 0.8); }
 .btn-danger { background: var(--danger); color: #fff; border-color: #933726; }
 .btn-danger:hover { background: #963a27; }
+.btn-cancel { background: #fdf7f4; color: var(--danger); border-color: #edd2c8; }
+.btn-cancel:hover { background: var(--danger-bg); border-color: #e2b8aa; }
 .btn-wa { background: #1f9d55; color: #fff; border-color: #178047; box-shadow: 0 10px 22px -14px rgba(23, 128, 71, 0.8); }
 .btn-wa:hover { background: #1a8b4b; }
 .btn-sm { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
@@ -578,7 +580,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .modal-head p { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
 .modal-head .icon-btn { border: 0; background: transparent; width: 34px; height: 34px; }
 .modal-body { padding: 18px 22px 4px; overflow-y: auto; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 9px; padding: 16px 22px; border-top: 1px solid var(--line); background: var(--card-2); }
+.modal-foot { display: flex; justify-content: flex-end; gap: 9px; padding: 16px 22px; border-top: 1px solid var(--line); background: var(--card-2); flex-wrap: wrap; }
 body.modal-open { overflow: hidden; }
 .confirm-text { font-size: 14px; color: var(--ink-2); line-height: 1.85; }
 

@@ -456,7 +456,7 @@ function tenantProfilePage(db, route) {
         <td class="hide-sm"><span class="hash">${e(p.ref || '—')}</span></td>
         <td><div class="table-actions">
           <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
-          <button class="icon-btn is-danger" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="حذف">${icon('trash')}</button>
+          <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء هذه الدفعة">${icon('x')} إلغاء السداد</button>
         </div></td>
       </tr>`).join('') : `<tr><td colspan="6" class="table-empty">لم تُسجل أي دفعة لهذا المستأجر بعد.</td></tr>`}</tbody>
     </table></div>
@@ -533,7 +533,7 @@ function paymentsPage(db) {
   </div>
 
   <div class="card" style="margin-bottom:16px">
-    <div class="card-head"><div><h3>جدول استلام الدفعات — ${e(monthLabel(month))}</h3><p>اضغط «تسجيل» لتسجيل دفعة كاملة أو جزئية.</p></div>${badge(`${rows.filter((r) => r.status === 'paid').length} مكتمل`, 'success')}</div>
+    <div class="card-head"><div><h3>جدول استلام الدفعات — ${e(monthLabel(month))}</h3><p>سجّل الدفعة، أو ألغِ السداد لتصحيح دفعة مسجلة بالخطأ.</p></div>${badge(`${rows.filter((r) => r.status === 'paid').length} مكتمل`, 'success')}</div>
     <div class="table-wrap"><table class="table">
       <thead><tr><th>المستأجر</th><th class="hide-sm">العقار</th><th class="num">المطلوب</th><th class="num">المدفوع</th><th class="num">المتبقي</th><th>الاستحقاق</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${rows.length ? rows.map((r) => `<tr>
@@ -545,6 +545,7 @@ function paymentsPage(db) {
         <td><div class="cell-text"><strong>${e(dateLabel(r.due))}</strong><span>${r.late ? `<span class="text-danger">متأخر ${Math.max(0, daysBetween(r.due, today) - grace)} يوم</span>` : `يوم ${r.tenant.dueDay}`}</span></div></td>
         <td>${r.status === 'paid' ? badge('مسدد', 'success', true) : r.status === 'partial' ? badge('جزئي', 'warning', true) : badge('لم يسدد', 'neutral', true)}</td>
         <td><div class="table-actions">
+          ${r.paid > 0 ? `<button class="btn btn-sm btn-cancel" type="button" data-act="cancel-month" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}" title="إلغاء سداد هذا الشهر">${icon('x')} إلغاء السداد</button>` : ''}
           <button class="btn btn-sm ${r.status === 'paid' ? 'btn-ghost' : 'btn-primary'}" type="button" data-act="add-payment" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}">${icon('plus')} تسجيل</button>
         </div></td>
       </tr>`).join('') : `<tr><td colspan="8" class="table-empty">لا يوجد مستأجرون مستحقون في هذا الشهر.</td></tr>`}</tbody>
@@ -559,7 +560,10 @@ function paymentsPage(db) {
       <tbody>${recent.length ? recent.map((p) => {
         const tenant = tenantOf(db, p.tenantId);
         return `<tr><td class="row-strong">${e(tenant?.name || '—')}</td><td>${e(monthLabel(p.period))}</td><td class="num">${e(formatNumber(p.amount))}</td><td class="hide-sm">${e(dateLabel(p.paidAt))}</td><td class="hide-sm">${e(p.method)}</td>
-          <td><div class="table-actions"><button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button></div></td></tr>`;
+          <td><div class="table-actions">
+            <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
+            <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء السداد">${icon('x')} إلغاء</button>
+          </div></td></tr>`;
       }).join('') : `<tr><td colspan="6" class="table-empty">لا توجد دفعات مسجلة بعد.</td></tr>`}</tbody>
     </table></div>
   </div>`;
@@ -846,6 +850,9 @@ async function handleAction(act, el) {
       break;
     case 'delete-payment':
       await deletePayment(id);
+      break;
+    case 'cancel-month':
+      await cancelMonthPayment(tenantId, el.dataset.period);
       break;
     case 'receipt':
       openReceipt(id);
@@ -1212,11 +1219,31 @@ async function deletePayment(id) {
   const payment = db.payments.find((p) => p.id === id);
   if (!payment) return;
   const tenant = tenantOf(db, payment.tenantId);
-  if (!(await confirmDialog({ title: 'حذف الدفعة', message: `سيتم حذف دفعة ${monthLabel(payment.period)} بمبلغ ${formatMoney(payment.amount, db.settings.currency)} للمستأجر «${tenant?.name || ''}».`, confirmText: 'حذف الدفعة', danger: true }))) return;
+  const message = `سيتم إلغاء دفعة ${monthLabel(payment.period)} بمبلغ ${formatMoney(payment.amount, db.settings.currency)} للمستأجر «${tenant?.name || ''}»، وسيُعاد احتساب المتبقي وحالة السداد تلقائياً.`;
+  if (!(await confirmDialog({ title: 'إلغاء السداد', message, confirmText: 'نعم، إلغاء السداد', danger: true }))) return;
   db.payments = db.payments.filter((p) => p.id !== id);
   ctx.save();
   ctx.refresh();
-  toast('تم حذف الدفعة');
+  toast('تم إلغاء السداد');
+}
+
+async function cancelMonthPayment(tenantId, period) {
+  const { db, ctx } = current;
+  const tenant = tenantOf(db, tenantId);
+  if (!tenant) return;
+  const list = db.payments.filter((p) => p.tenantId === tenantId && p.period === period);
+  if (!list.length) {
+    toast('لا توجد دفعات مسجلة لهذا الشهر', 'info');
+    return;
+  }
+  const total = list.reduce((sum, p) => sum + p.amount, 0);
+  const countText = list.length === 1 ? 'الدفعة المسجلة' : `${list.length} دفعات مسجلة`;
+  const message = `سيتم إلغاء ${countText} عن ${monthLabel(period)} بمبلغ ${formatMoney(total, db.settings.currency)} للمستأجر «${tenant.name}»، وسيعود الشهر غير مسدد وتُحدَّث المتأخرات تلقائياً.`;
+  if (!(await confirmDialog({ title: 'إلغاء سداد الشهر', message, confirmText: 'نعم، إلغاء السداد', danger: true }))) return;
+  db.payments = db.payments.filter((p) => !(p.tenantId === tenantId && p.period === period));
+  ctx.save();
+  ctx.refresh();
+  toast(`تم إلغاء سداد ${monthLabel(period)}`);
 }
 
 async function resetEverything() {
@@ -1380,6 +1407,7 @@ function openReceipt(paymentId) {
     size: 'lg',
     body: receiptHTML(payment),
     footer: `<button class="btn btn-ghost" type="button" data-close="1">إغلاق</button>
+      <button class="btn btn-cancel" type="button" data-act="delete-payment" data-id="${e(payment.id)}">${icon('x')} إلغاء السداد</button>
       <button class="btn btn-soft" type="button" data-act="send-receipt" data-id="${e(payment.id)}">${icon('whatsapp')} إرسال واتساب</button>
       <button class="btn btn-primary" type="button" data-act="print" data-id="${e(payment.id)}">${icon('printer')} طباعة / PDF</button>`,
   });
