@@ -717,7 +717,7 @@ function cloudSettingsCard() {
           <button class="btn btn-sm btn-soft" type="button" data-act="cloud-copy-link">${icon('copy')} نسخ الرابط</button>
           <a class="btn btn-sm btn-ghost" href="${e(adminLink)}" target="_blank" rel="noopener">${icon('external')} فتح</a>
         </div>
-        <p class="small muted">افتح هذا الرابط على أي جهاز، ثم أدخل الرقم السري. الرابط يمنح وصولاً كاملاً لبياناتك — لا تشاركه مع أحد.</p>
+        <p class="small muted">افتح هذا الرابط على أي جهاز، ثم أدخل الرقم السري. احفظه في مكان آمن — هو مفتاح الوصول لبياناتك السحابية، ولا تشاركه مع أحد.</p>
       </div>
       <div class="cloud-meta">
         <span>معرّف الخزنة: <code dir="ltr">${e(cloud.vaultId.slice(0, 8))}…</code></span>
@@ -1352,8 +1352,17 @@ async function enableCloud() {
     });
     if (!proceed) return;
     await ctx.cloud.enable();
+    ctx.navigate('#/admin/settings');
     ctx.refresh();
-    toast('تم تفعيل الحفظ السحابي — انسخ رابط الإدارة الموحّد لبقية أجهزتك');
+    let copied = false;
+    try {
+      copied = await copyText(ctx.cloud.info().adminLink);
+    } catch {
+      copied = false;
+    }
+    toast(copied
+      ? 'تم تفعيل الحفظ السحابي ونسخ رابط الإدارة الموحّد — افتحه على جوالك'
+      : 'تم تفعيل الحفظ السحابي — انسخ رابط الإدارة الموحّد لبقية أجهزتك');
   } catch (err) {
     console.error(err);
     toast(err?.message || 'تعذر تفعيل الحفظ السحابي', 'error');
