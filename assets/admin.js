@@ -16,6 +16,7 @@ import {
 } from './ui.js';
 import { barChart, gauge, miniLegend, progressBar } from './charts.js';
 import { renderReceiptSheet } from './receipt.js';
+import { createShortReceipt, shortReceiptLink } from './cloud.js';
 
 const NAV = [
   { page: 'dashboard', label: 'لوحة التحكم', icon: 'dashboard' },
@@ -1675,8 +1676,14 @@ async function sendReceiptMessage(paymentId) {
   try {
     const data = buildReceiptData(payment);
     const payload = buildReceiptPayload(data);
-    const encoded = await encodePayload(payload);
-    const url = receiptLink(siteBase(), encoded);
+    let url;
+    try {
+      const receiptId = await createShortReceipt(payload);
+      url = shortReceiptLink(siteBase(), receiptId);
+    } catch (shortError) {
+      console.warn('تعذر إنشاء رابط مختصر للسند، سيُستخدم الرابط الطويل', shortError);
+      url = receiptLink(siteBase(), await encodePayload(payload));
+    }
     const text = buildReceiptNotification(data, url);
     const link = waLink(tenant.phone, text, db.settings.countryCode);
     if (!link) {
@@ -1688,7 +1695,7 @@ async function sendReceiptMessage(paymentId) {
       toast('اسمح بالنوافذ المنبثقة لإرسال الإشعار', 'error');
       return;
     }
-    toast('تم تجهيز إشعار الاستلام مع رابط السند في واتساب');
+    toast('تم تجهيز إشعار الاستلام مع رابط السند المختصر في واتساب');
   } catch (err) {
     console.error(err);
     toast(err?.message || 'تعذر تجهيز إشعار الاستلام', 'error');

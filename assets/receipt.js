@@ -5,7 +5,32 @@
 import {
   dateLabel, decodePayload, escapeHTML as e, formatMoney, monthLabel, payloadToReceipt,
 } from './core.js';
+import { fetchShortReceipt } from './cloud.js';
 import { badge, brandLockup, brandMark, icon, printHTML } from './ui.js';
+
+const SHORT_RECEIPT_ID = /^[A-Za-z0-9]{6,32}$/;
+
+async function loadReceiptData(payload) {
+  const value = String(payload || '').trim();
+  if (!value) throw new Error('رابط السند لا يحتوي على بيانات');
+  if (SHORT_RECEIPT_ID.test(value)) {
+    const cacheKey = `iqar.receipt.${value}`;
+    try {
+      const result = await fetchShortReceipt(value);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(result.data));
+      } catch { /* ignore cache */ }
+      return payloadToReceipt(result.data);
+    } catch (err) {
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) return payloadToReceipt(JSON.parse(cached));
+      } catch { /* ignore cache */ }
+      throw err;
+    }
+  }
+  return payloadToReceipt(await decodePayload(value));
+}
 
 export function renderReceiptSheet(data) {
   const { tenant, property, payment, settings, receiptNo, summary } = data;
@@ -80,10 +105,12 @@ export function renderReceiptSheet(data) {
 
 export async function renderPublicReceipt(route) {
   let data;
+  let message = '';
   try {
-    data = payloadToReceipt(await decodePayload(route.payload));
+    data = await loadReceiptData(route.payload);
   } catch (err) {
-    console.warn('receipt decode failed', err);
+    console.warn('receipt load failed', err);
+    message = err?.message || 'تعذر تحميل السند. تأكد من اكتمال الرابط أو اطلب من الإدارة إرساله مرة أخرى.';
     return {
       html: `<div class="public-page">
         <header class="public-top">${brandLockup('سند استلام دفعة')}</header>
@@ -91,8 +118,9 @@ export async function renderPublicReceipt(route) {
           <div class="card" style="margin-top:40px">
             <div class="empty">
               <div class="empty-icon">${icon('receipt')}</div>
-              <h3>رابط السند غير مكتمل</h3>
-              <p>تأكد من نسخ رابط السند كاملاً، أو اطلب من الإدارة إرساله مرة أخرى.</p>
+              <h3>تعذر عرض السند</h3>
+              <p>${e(message)}</p>
+              <p class="small muted">تأكد من فتح الرابط كاملاً ووجود اتصال بالإنترنت، أو اطلب من الإدارة إرسال السند من جديد.</p>
             </div>
           </div>
         </main>

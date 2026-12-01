@@ -6,6 +6,7 @@ import {
   normalizePhone, paymentsCsv, propertyStats, tenantLink, upcomingDues, buildReminder, waLink,
   buildReceiptNotification, buildReceiptPayload, payloadToReceipt, receiptLink, receiptNumber,
 } from '../assets/core.js';
+import { shortReceiptLink } from '../assets/cloud.js';
 
 const TODAY = '2026-12-01';
 const db = createDemoDb(TODAY);
@@ -129,6 +130,7 @@ assert.equal(receiptRound.receiptNo, receiptData.receiptNo);
 assert.equal(receiptRound.payment.amount, saraPayment.amount);
 assert.equal(receiptRound.summary.totalPaid, saraFin.totalPaid);
 assert.ok(receiptLink('https://user.github.io/iqar/', 'zPAYLOAD').endsWith('#/r/zPAYLOAD'));
+assert.equal(shortReceiptLink('https://user.github.io/iqar/', 'AbC123xYz9'), 'https://user.github.io/iqar/#/r/AbC123xYz9');
 const receiptText = buildReceiptNotification(receiptData, 'https://user.github.io/iqar/#/r/zPAYLOAD');
 assert.ok(receiptText.includes('سند استلام دفعة إيجار'));
 assert.ok(receiptText.includes(sara.name));

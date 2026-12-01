@@ -91,15 +91,15 @@ export function parseSyncCode(input) {
   return { vaultId: match[1].toLowerCase(), key: match[2].toLowerCase() };
 }
 
-function errorMessage(status, payload) {
+function errorMessage(status, payload, context = 'vault') {
   if (status === 401 || status === 403) return 'مفتاح المزامنة غير صحيح — تحقق من رمز الربط';
-  if (status === 404) return 'الخزنة السحابية غير موجودة — تحقق من رمز الربط';
+  if (status === 404) return context === 'receipt' ? 'رابط السند غير موجود أو غير صحيح' : 'الخزنة السحابية غير موجودة — تحقق من رمز الربط';
   if (status === 413) return 'حجم البيانات أكبر من المسموح في السحابة';
   if (status === 503) return 'خدمة المزامنة مشغولة الآن — حاول بعد قليل';
   return payload?.message || 'تعذر إتمام عملية المزامنة';
 }
 
-async function request(path, { method = 'GET', auth = '', body = null } = {}) {
+async function request(path, { method = 'GET', auth = '', body = null } = {}, context = 'vault') {
   const config = getCloudConfig();
   const endpoint = config?.endpoint || SYNC_ENDPOINT;
   const controller = new AbortController();
@@ -122,7 +122,7 @@ async function request(path, { method = 'GET', auth = '', body = null } = {}) {
     } catch {
       payload = {};
     }
-    if (!response.ok) throw new Error(errorMessage(response.status, payload));
+    if (!response.ok) throw new Error(errorMessage(response.status, payload, context));
     return payload;
   } catch (err) {
     if (err?.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالسحابة — تحقق من الإنترنت');
@@ -196,4 +196,22 @@ export function cloudAdminLink(base, syncCode) {
   const code = syncCode || config?.syncCode;
   if (!code) return `${base}#/admin`;
   return `${base}#/admin?s=${encodeURIComponent(code)}`;
+}
+
+export async function createShortReceipt(data) {
+  const result = await request('/receipt', { method: 'POST', body: { data } }, 'receipt');
+  if (!result?.id) throw new Error('تعذر إنشاء رابط مختصر للسند');
+  return result.id;
+}
+
+export async function fetchShortReceipt(id) {
+  const result = await request(`/receipt/${encodeURIComponent(id)}`, {}, 'receipt');
+  if (!result?.data) throw new Error('بيانات السند غير متوفرة');
+  return result;
+}
+
+export function shortReceiptLink(base, id) {
+  const root = String(base || '').replace(/index\.html?$/i, '').replace(/#.*$/, '');
+  const clean = root.endsWith('/') ? root : `${root}/`;
+  return `${clean}#/r/${id}`;
 }

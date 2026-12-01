@@ -34,9 +34,10 @@ if (popup) {
   await popup.waitForTimeout(1500);
   const text = new URL(popup.url()).searchParams.get('text') || '';
   receiptUrl = (text.match(/https?:\/\/\S+#\/r\/\S+/) || [''])[0];
+  const receiptId = (receiptUrl.split('#/r/')[1] || '');
   console.log('popup:', new URL(popup.url()).host);
   console.log('thanks:', text.includes('نشكركم على سدادكم'));
-  console.log('receipt link:', Boolean(receiptUrl));
+  console.log('receipt link:', Boolean(receiptUrl), '| id:', receiptId, '| len:', receiptId.length, '| url len:', receiptUrl.length);
   console.log(text.split('\n').slice(0, 8).join(' | '));
   await popup.close();
 } else {

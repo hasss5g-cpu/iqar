@@ -18,9 +18,23 @@ const JSON_HEADERS = {
 
 const MAX_BODY = 4_000_000;
 const MAX_VAULTS = 5000;
+const MAX_RECEIPT_BODY = 120_000;
+const MAX_RECEIPTS = 200_000;
+const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+function json(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...JSON_HEADERS, ...extraHeaders },
+  });
+}
+
+function shortId(length = 10) {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let id = '';
+  for (const byte of bytes) id += ID_ALPHABET[byte % ID_ALPHABET.length];
+  return id;
 }
 
 function randomHex(bytes = 24) {
@@ -66,6 +80,15 @@ export default {
       return createVault(request, env);
     }
 
+    if (request.method === 'POST' && path === '/receipt') {
+      return createReceipt(request, env);
+    }
+
+    const receiptMatch = path.match(/^\/receipt\/([A-Za-z0-9]{6,32})$/);
+    if (receiptMatch && request.method === 'GET') {
+      return getReceipt(env, receiptMatch[1]);
+    }
+
     const match = path.match(/^\/vault\/([a-f0-9]{16,48})$/);
     if (match) {
       const id = match[1];
@@ -78,8 +101,7 @@ export default {
   },
 };
 
-async function createVault(request, env) {
-  let body = {};
+async function createVault(request, env) {  let body = {};
   try {
     const length = Number(request.headers.get('content-length') || 0);
     if (length > MAX_BODY) return json({ error: 'too_large' }, 413);
@@ -108,8 +130,56 @@ async function createVault(request, env) {
   return json({ vaultId: id, key, syncCode: `${id}.${key}`, updatedAt: data ? now : null }, 201);
 }
 
-async function handleVault(request, env, id, key) {
-  const row = await env.DB.prepare('SELECT key_hash, data, updated_at FROM vaults WHERE id = ?').bind(id).first();
+async function createReceipt(request, env) {
+  const length = Number(request.headers.get('content-length') || 0);
+  if (length > MAX_RECEIPT_BODY) return json({ error: 'too_large' }, 413);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'invalid_json' }, 400);
+  }
+  if (!body?.data || typeof body.data !== 'object' || Array.isArray(body.data)) {
+    return json({ error: 'invalid_data', message: 'بيانات السند غير صالحة' }, 400);
+  }
+  const serialized = JSON.stringify(body.data);
+  if (serialized.length > MAX_RECEIPT_BODY) return json({ error: 'too_large' }, 413);
+
+  const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM receipts').first();
+  if ((count?.total || 0) >= MAX_RECEIPTS) {
+    return json({ error: 'capacity', message: 'تم الوصول للحد الأقصى من السندات' }, 503);
+  }
+
+  const createdAt = new Date().toISOString();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const id = shortId(10);
+    try {
+      await env.DB.prepare('INSERT INTO receipts (id, data, created_at) VALUES (?, ?, ?)')
+        .bind(id, serialized, createdAt)
+        .run();
+      return json({ id, createdAt }, 201);
+    } catch (err) {
+      if (attempt === 3) throw err;
+    }
+  }
+  return json({ error: 'id_failed' }, 500);
+}
+
+async function getReceipt(env, id) {
+  const row = await env.DB.prepare('SELECT data, created_at FROM receipts WHERE id = ?').bind(id).first();
+  if (!row) return json({ error: 'not_found', message: 'السند غير موجود' }, 404);
+  let data;
+  try {
+    data = JSON.parse(row.data);
+  } catch {
+    return json({ error: 'invalid_data' }, 500);
+  }
+  return json({ id, data, createdAt: row.created_at }, 200, {
+    'cache-control': 'public, max-age=31536000, immutable',
+  });
+}
+
+async function handleVault(request, env, id, key) {  const row = await env.DB.prepare('SELECT key_hash, data, updated_at FROM vaults WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'not_found', message: 'الخزنة غير موجودة' }, 404);
 
   const keyHash = await sha256(key);
