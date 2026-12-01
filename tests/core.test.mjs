@@ -1,0 +1,165 @@
+/* اختبارات منطق العمل والرسم — تُشغّل بـ node tests/core.test.mjs */
+import assert from 'node:assert/strict';
+import {
+  buildTenantPayload, collectionSummary, computeTenant, createDemoDb, createEmptyDb, decodePayload,
+  encodePayload, fillTemplate, formatMoney, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
+  normalizePhone, paymentsCsv, propertyStats, tenantLink, upcomingDues, buildReminder, waLink,
+} from '../assets/core.js';
+
+const TODAY = '2026-12-01';
+const db = createDemoDb(TODAY);
+const settings = db.settings;
+
+console.log('— البيانات التجريبية —');
+assert.equal(db.properties.length, 3);
+assert.equal(db.tenants.length, 7);
+assert.ok(db.payments.length > 60, 'يجب أن تحتوي البيانات التجريبية على دفعات كافية');
+assert.equal(new Set(db.tenants.map((t) => t.publicId)).size, db.tenants.length, 'معرّفات الروابط فريدة');
+
+console.log('— التحصيل الشهري —');
+const dec = collectionSummary(db, '2026-12', TODAY);
+assert.equal(dec.expected, 31900);
+assert.equal(dec.collected, 29100);
+assert.equal(dec.unpaidCount, 1);
+assert.equal(dec.rate.toFixed(4), '0.9122');
+
+console.log('— المتأخرات —');
+const late = lateTenants(db, settings, TODAY);
+assert.equal(late.length, 2);
+assert.equal(late[0].tenant.name, 'سارة محمد العتيبي');
+assert.equal(late[0].fin.arrears, 5600);
+assert.equal(late[0].fin.arrearsMonths, 2);
+assert.equal(late[1].fin.arrears, 5000);
+
+const sara = db.tenants.find((t) => t.name.includes('سارة'));
+const saraFin = computeTenant(sara, db.payments, settings, TODAY);
+assert.equal(saraFin.status, 'late');
+assert.equal(saraFin.overdueRows.length, 2);
+assert.ok(saraFin.onTimeRate < 1);
+assert.equal(computeTenant(sara, db.payments, settings, TODAY).nextDue.amount > 0, true);
+
+console.log('— حالة المستأجر المنتظم —');
+const ahmad = db.tenants.find((t) => t.name.includes('أحمد'));
+const ahmadFin = computeTenant(ahmad, db.payments, settings, TODAY);
+assert.equal(ahmadFin.arrears, 0);
+assert.equal(ahmadFin.status, 'ok');
+assert.equal(ahmadFin.onTimeRate, 1);
+
+console.log('— تحويل الأرقام —');
+assert.equal(normalizePhone('0551234567', '966'), '966551234567');
+assert.equal(normalizePhone('+966 55 123 4567', '966'), '966551234567');
+assert.equal(normalizePhone('00966551234567', '966'), '966551234567');
+assert.equal(normalizePhone('551234567', '966'), '966551234567');
+assert.equal(normalizePhone('', '966'), '');
+
+console.log('— رسالة التذكير —');
+const reminder = buildReminder(late[0], settings, TODAY);
+assert.ok(reminder.text.includes('سارة محمد العتيبي'));
+assert.ok(reminder.text.includes('5,600'));
+assert.ok(reminder.link.startsWith('https://wa.me/966552345678?text='));
+assert.equal(fillTemplate('مرحباً {name}', { name: 'علي' }), 'مرحباً علي');
+assert.equal(fillTemplate('قيمة {missing}', {}), 'قيمة {missing}');
+
+console.log('— صياغة الأشهر —');
+assert.equal(monthsPhrase([{ month: '2026-11' }]), 'نوفمبر 2026');
+assert.equal(monthsPhrase([{ month: '2026-10' }, { month: '2026-11' }]), 'أكتوبر 2026 ونوفمبر 2026');
+assert.ok(monthsPhrase([{ month: '2026-08' }, { month: '2026-09' }, { month: '2026-10' }]).includes('شهر آخر'));
+
+console.log('— التنقل بين الأشهر —');
+assert.equal(monthOf('2026-12-15'), '2026-12');
+assert.equal(monthLabel('2026-01'), 'يناير 2026');
+assert.equal(monthLabel('2026-12'), 'ديسمبر 2026');
+
+console.log('— الروابط المشفرة —');
+const payload = buildTenantPayload(sara, db.properties.find((p) => p.id === sara.propertyId), db.payments, settings);
+const encoded = await encodePayload(payload);
+assert.ok(encoded.length < 4000, 'طول الرابط معقول');
+assert.ok(/^[zj][A-Za-z0-9_-]+$/.test(encoded), 'ترميز آمن للروابط');
+const decoded = await decodePayload(encoded);
+assert.equal(decoded.n, sara.name);
+assert.equal(decoded.i, sara.publicId);
+assert.equal(decoded.pay.length, db.payments.filter((p) => p.tenantId === sara.id).length);
+assert.ok(tenantLink('https://user.github.io/iqar/', sara.publicId, encoded).startsWith(`https://user.github.io/iqar/#/t/${sara.publicId}/z`));
+
+console.log('— إعدادات البيانات —');
+const empty = createEmptyDb();
+assert.equal(empty.tenants.length, 0);
+const normalized = normalizeDb({
+  settings: { currency: 'XXX', pin: '12', graceDays: 500 },
+  properties: [{ id: 'p1', name: 'عمارة' }],
+  tenants: [{ id: 't1', name: 'مستأجر', propertyId: 'p1', rent: '3000', dueDay: '40', startDate: '2026-01-01' }],
+  payments: [{ id: 'x', tenantId: 't1', period: '2026-01', amount: '3000', paidAt: '2026-01-02' }],
+});
+assert.equal(normalized.settings.currency, 'SAR');
+assert.equal(normalized.settings.pin, '545454');
+assert.equal(normalized.settings.graceDays, 60);
+assert.equal(normalized.tenants[0].dueDay, 28);
+assert.equal(normalized.tenants[0].publicId.length >= 6, true);
+assert.equal(normalized.payments.length, 1);
+
+console.log('— إحصاءات العقارات —');
+const stats = propertyStats(db, settings, TODAY);
+assert.equal(stats.length, 3);
+assert.ok(stats.reduce((sum, s) => sum + s.rent, 0) > 0);
+assert.ok(upcomingDues(db, settings, 30, TODAY).length > 0);
+
+console.log('— CSV —');
+const csv = paymentsCsv(db);
+assert.ok(csv.startsWith('\ufeff'));
+assert.ok(csv.includes('"الشهر","المستأجر"'));
+assert.equal(csv.split('\r\n').length, db.payments.length + 1);
+
+console.log('— تنسيق —');
+assert.equal(formatMoney(5600, 'SAR'), '5,600\u00a0ر.س');
+assert.equal(waLink('', 'x'), '');
+
+/* ------------------------- اختبار رسم الواجهات ------------------------- */
+globalThis.location = { origin: 'https://hasss5g-cpu.github.io', pathname: '/iqar/', hash: '#/admin' };
+globalThis.window = { location: globalThis.location, addEventListener() {}, scrollTo() {}, print() {}, open() { return null; } };
+globalThis.document = {
+  addEventListener() {},
+  getElementById() { return null; },
+  querySelector() { return null; },
+  querySelectorAll() { return []; },
+  createElement() { return { style: {}, setAttribute() {}, appendChild() {}, remove() {}, addEventListener() {} }; },
+  body: { classList: { add() {}, remove() {}, toggle() {} } },
+};
+
+const { renderAdmin } = await import('../assets/admin.js');
+const ctx = {
+  db,
+  ui: { month: '2026-12', search: '', propertyFilter: '', statusFilter: '' },
+  save() {}, refresh() {}, navigate() {}, lock() {}, replaceDb() {},
+};
+
+console.log('— رسم صفحات الإدارة —');
+for (const page of ['dashboard', 'properties', 'tenants', 'payments', 'links', 'settings']) {
+  const html = renderAdmin(db, { page }, ctx);
+  assert.ok(html.includes('admin-shell'), `صفحة ${page}`);
+  assert.ok(html.includes('sidebar'), `قائمة ${page}`);
+  assert.ok(!html.includes('undefined'), `لا قيم مفقودة في ${page}`);
+  assert.ok(!html.includes('NaN'), `لا أرقام خاطئة في ${page}`);
+}
+const profile = renderAdmin(db, { page: 'tenant', id: sara.id }, ctx);
+assert.ok(profile.includes('سارة محمد العتيبي'));
+assert.ok(profile.includes('أشهر متأخرة'));
+assert.ok(!profile.includes('undefined'));
+
+const emptyCtx = { ...ctx, db: createEmptyDb() };
+const onboarding = renderAdmin(emptyCtx.db, { page: 'dashboard' }, emptyCtx);
+assert.ok(onboarding.includes('مرحباً بك في عقار'));
+
+console.log('— رسم كشف المستأجر —');
+const { renderTenantView } = await import('../assets/tenant.js');
+const view = await renderTenantView({ id: sara.publicId, payload: encoded }, db);
+assert.ok(view.html.includes('سارة محمد العتيبي'));
+assert.ok(view.html.includes('سجل الدفعات'));
+assert.ok(view.html.includes('5,600'));
+assert.ok(!view.html.includes('admin-shell'), 'لا تظهر لوحة الإدارة في الرابط العام');
+assert.ok(!view.html.includes('undefined'));
+assert.equal(view.bind instanceof Function, true);
+
+const missing = await renderTenantView({ id: 'nope', payload: '' }, db);
+assert.ok(missing.html.includes('هذا الرابط غير مكتمل'));
+
+console.log('\n✓ جميع الاختبارات نجحت');

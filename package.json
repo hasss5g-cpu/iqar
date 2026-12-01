@@ -1,0 +1,7 @@
+{
+  "name": "iqar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "عقار — إدارة العقارات وتحصيل الإيجارات (موقع ثابت على GitHub Pages)"
+}

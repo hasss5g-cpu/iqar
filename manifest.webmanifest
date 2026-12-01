@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "عقار — إدارة العقارات وتحصيل الإيجارات",
+  "short_name": "عقار",
+  "description": "إدارة العقارات، تسجيل دفعات الإيجار، تذكيرات واتساب، وكشف حساب لكل مستأجر.",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f3ec",
+  "theme_color": "#083a2d",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "./assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

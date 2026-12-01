@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#083a2d">
+  <meta name="description" content="عقار — نظام احترافي لإدارة العقارات وتحصيل الإيجارات: سجل دفعات شهري، تذكيرات واتساب للمتأخرين، وكشف حساب خاص لكل مستأجر مع رسم بياني للانتظام.">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="عقار">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="عقار — إدارة العقارات وتحصيل الإيجارات">
+  <meta property="og:description" content="سجّل دفعات الإيجار، تابع المتأخرين، وأرسل تذكيرات واتساب — مع كشف حساب لكل مستأجر.">
+  <title>عقار — إدارة العقارات وتحصيل الإيجارات</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./assets/theme.css">
+</head>
+<body>
+  <div id="app">
+    <div class="boot">
+      <svg viewBox="0 0 48 48" fill="none" role="img" aria-label="عقار">
+        <defs>
+          <linearGradient id="bootGrad" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#14806a"/><stop offset=".55" stop-color="#0d5d49"/><stop offset="1" stop-color="#083f31"/>
+          </linearGradient>
+        </defs>
+        <rect width="48" height="48" rx="14" fill="url(#bootGrad)"/>
+        <path d="M13 31.5V22.4L24 14l11 8.4v9.1" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M20 33h8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/>
+        <path d="M30.5 29.2h4.2M34.7 29.2v4.4" stroke="#e7c778" stroke-width="2.3" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="boot-title">عقار</div>
+        <div class="boot-sub">جارٍ تجهيز لوحة إدارة العقارات…</div>
+      </div>
+      <div class="spinner" role="status" aria-label="جارٍ التحميل"></div>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite" aria-atomic="true"></div>
+  <div id="print-area"></div>
+  <noscript>
+    <div class="card noscript">
+      <h1 style="font-size:20px;margin-bottom:8px">يلزم تشغيل JavaScript</h1>
+      <p class="muted" style="font-size:13px;line-height:1.9">هذا التطبيق يعمل بالكامل داخل المتصفح، ويحتاج تفعيل JavaScript لعرض لوحة الإدارة وكشوف حساب المستأجرين.</p>
+    </div>
+  </noscript>
+  <script type="module" src="./assets/app.js"></script>
+</body>
+</html>
