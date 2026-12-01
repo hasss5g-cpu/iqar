@@ -82,6 +82,7 @@ export function renderAdmin(db, route, ctx) {
       ${topbar(db, page, route)}
       <main class="admin-content" id="admin-content">${content}</main>
     </div>
+    <input type="file" id="import-file" accept="application/json,.json" class="hidden">
   </div>`;
 }
 
@@ -222,6 +223,7 @@ function dashboardPage(db) {
     ${icon('sparkles')}
     <div class="banner-body"><strong>وضع العرض:</strong> هذه بيانات تجريبية لاستعراض النظام. امسحها وابدأ بإدخال عقاراتك ومستأجريك.</div>
     <div class="banner-actions">
+      <button class="btn btn-sm btn-ghost" type="button" data-act="import-json">${icon('upload')} استيراد نسخة</button>
       <button class="btn btn-sm btn-ghost" type="button" data-act="dismiss-demo">إخفاء</button>
       <button class="btn btn-sm btn-gold" type="button" data-act="clear-demo">ابدأ ببياناتي</button>
     </div>
@@ -660,7 +662,6 @@ function settingsPage(db) {
           <button class="btn btn-ghost" type="button" data-act="import-json">${icon('upload')} استيراد نسخة</button>
           <button class="btn btn-ghost" type="button" data-act="export-csv">${icon('file')} تصدير الدفعات CSV</button>
         </div>
-        <input type="file" id="import-file" accept="application/json,.json" class="hidden">
         <div class="form-note">آخر حفظ: ${e(dateLabel(db.updatedAt ? isoOf(new Date(db.updatedAt)) : todayISO()))} · ${db.properties.length} عقار · ${db.tenants.length} مستأجر · ${db.payments.length} دفعة</div>
       </div>
     </section>
