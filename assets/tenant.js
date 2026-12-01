@@ -114,12 +114,12 @@ export async function renderTenantView(route, db) {
     <div class="card-head"><div><h3>سجل الدفعات (${sortedPayments.length})</h3><p>كل الدفعات المسجلة لدى الإدارة</p></div>
       <button class="btn btn-sm btn-ghost no-print" type="button" data-public-print>${icon('printer')} طباعة الكشف</button></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>عن شهر</th><th class="num">المبلغ</th><th>تاريخ السداد</th><th>طريقة السداد</th><th class="hide-sm">رقم الإيصال</th></tr></thead>
+      <thead><tr><th>عن شهر</th><th class="num">المبلغ</th><th>تاريخ السداد</th><th class="hide-sm">طريقة السداد</th><th class="hide-sm">رقم الإيصال</th></tr></thead>
       <tbody>${sortedPayments.length ? sortedPayments.map((p) => `<tr>
         <td class="row-strong">${monthLabel(p.period)}</td>
         <td class="num">${formatMoney(p.amount, currency)}</td>
         <td>${dateLabel(p.paidAt)}</td>
-        <td>${e(p.method)}</td>
+        <td class="hide-sm">${e(p.method)}</td>
         <td class="hide-sm"><span class="hash">${e(p.ref || '—')}</span></td>
       </tr>`).join('') : `<tr><td colspan="5" class="table-empty">لم يتم تسجيل أي دفعة بعد. ستظهر الدفعات هنا مباشرة بعد تسجيلها من الإدارة.</td></tr>`}</tbody>
     </table></div>

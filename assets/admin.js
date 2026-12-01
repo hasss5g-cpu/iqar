@@ -494,17 +494,17 @@ function tenantProfilePage(db, route) {
   const table = `<section class="card">
     <div class="card-head"><div><h3>كل الدفعات (${payments.length})</h3><p>سجل كامل للمدفوعات المسجلة</p></div><button class="btn btn-sm btn-ghost" type="button" data-act="add-payment" data-tenant="${e(tenant.id)}">${icon('plus')} دفعة</button></div>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>الشهر</th><th class="num">المبلغ (${e(cur(db))})</th><th>تاريخ السداد</th><th class="hide-sm">الطريقة</th><th class="hide-sm">المرجع</th><th></th></tr></thead>
+      <thead><tr><th>الشهر</th><th class="num">المبلغ (${e(cur(db))})</th><th class="hide-sm">تاريخ السداد</th><th class="hide-sm">الطريقة</th><th class="hide-sm">المرجع</th><th></th></tr></thead>
       <tbody>${payments.length ? payments.map((p) => `<tr>
-        <td class="row-strong">${e(monthLabel(p.period))}</td>
+        <td class="row-strong"><div class="cell-text"><strong>${e(monthLabel(p.period))}</strong><span class="only-sm">${e(dateLabel(p.paidAt))}</span></div></td>
         <td class="num">${e(formatNumber(p.amount))}</td>
-        <td>${e(dateLabel(p.paidAt))}</td>
+        <td class="hide-sm">${e(dateLabel(p.paidAt))}</td>
         <td class="hide-sm">${e(p.method)}</td>
         <td class="hide-sm"><span class="hash">${e(p.ref || '—')}</span></td>
         <td><div class="table-actions">
           <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
           <button class="icon-btn is-wa" type="button" data-act="send-receipt" data-id="${e(p.id)}" title="إرسال إشعار استلام واتساب">${icon('whatsapp')}</button>
-          <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء هذه الدفعة">${icon('x')} إلغاء السداد</button>
+          <button class="btn btn-sm btn-cancel hide-sm" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء هذه الدفعة">${icon('x')} إلغاء السداد</button>
         </div></td>
       </tr>`).join('') : `<tr><td colspan="6" class="table-empty">لم تُسجل أي دفعة لهذا المستأجر بعد.</td></tr>`}</tbody>
     </table></div>
@@ -612,7 +612,7 @@ function paymentsPage(db) {
           <td><div class="table-actions">
             <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
             <button class="icon-btn is-wa" type="button" data-act="send-receipt" data-id="${e(p.id)}" title="إرسال إشعار واتساب">${icon('whatsapp')}</button>
-            <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء السداد">${icon('x')} إلغاء</button>
+            <button class="btn btn-sm btn-cancel hide-sm" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء السداد">${icon('x')} إلغاء</button>
           </div></td></tr>`;
       }).join('') : `<tr><td colspan="6" class="table-empty">لا توجد دفعات مسجلة بعد.</td></tr>`}</tbody>
     </table></div>
@@ -776,6 +776,7 @@ function settingsPage(db) {
             ${selectField({ label: 'العملة', name: 'currency', value: s.currency, options: Object.entries(CURRENCIES).map(([code, c]) => ({ value: code, label: `${c.label} (${c.symbol})` })) })}
             ${field({ label: 'رمز الدولة للواتساب', name: 'countryCode', value: s.countryCode, placeholder: '966', hint: 'يُستخدم لأرقام الجوال المحلية التي تبدأ بـ 0' })}
             ${field({ label: 'مهلة السماح (أيام)', name: 'graceDays', type: 'number', value: String(s.graceDays), attrs: 'min="0" max="60" step="1"', hint: 'بعد انتهاء المهلة يُعد المستأجر متأخراً' })}
+            ${field({ label: 'مهلة الإجراءات النظامية (أيام)', name: 'legalDays', type: 'number', value: String(s.legalDays ?? 3), attrs: 'min="1" max="30" step="1"', hint: 'تُذكر في رسالة تذكير المتأخرين' })}
             ${field({ label: 'الرقم السري للوحة', name: 'pin', value: s.pin, attrs: 'inputmode="numeric" autocomplete="off"', hint: 'من 4 إلى 8 أرقام' })}
           </div>
           <div style="margin-top:16px"><button class="btn btn-primary" type="submit">${icon('check')} حفظ الإعدادات</button></div>
@@ -787,7 +788,7 @@ function settingsPage(db) {
       <div class="card-head"><div><h3>رسالة تذكير الواتساب</h3><p>تُستخدم عند إرسال تذكير للمتأخرين</p></div>${badge('قابل للتعديل', 'neutral')}</div>
       <div class="card-body">
         <form data-form="template">
-          ${textareaField({ label: 'نص الرسالة', name: 'waTemplate', value: s.waTemplate, rows: 7, hint: 'المتغيرات: {name} الاسم · {property} العقار · {unit} الوحدة · {amount} المبلغ · {months} الأشهر · {dueDate} تاريخ الاستحقاق · {management} اسم الإدارة · {today} اليوم' })}
+          ${textareaField({ label: 'نص الرسالة', name: 'waTemplate', value: s.waTemplate, rows: 8, hint: 'المتغيرات: {name} الاسم · {property} العقار · {unit} الوحدة · {amount} المبلغ · {months} الأشهر · {details} تفاصيل الأشهر · {legalDays} مهلة الإجراءات · {legalNotice} نص الإجراء النظامي · {dueDate} تاريخ الاستحقاق · {management} اسم الإدارة · {today} اليوم' })}
           <div class="form-note" id="template-preview" style="white-space:pre-line">${templatePreview}</div>
           <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-primary" type="submit">${icon('check')} حفظ القالب</button>
@@ -824,22 +825,36 @@ function settingsPage(db) {
 }
 
 function templatePreviewText(db, template = db.settings.waTemplate) {
-  const tenant = db.tenants.find((t) => t.status !== 'ended') || null;
-  const property = tenant ? propertyOf(db, tenant.propertyId) : db.properties[0] || null;
-  const month = addMonths(currentMonth(), -1);
-  const vars = {
-    name: tenant?.name || 'أحمد الشمري',
-    property: property?.name || 'عمارة النخيل',
-    unit: tenant?.unit || 'شقة 101',
-    amount: formatMoney(tenant?.rent || 3200, db.settings.currency),
-    months: monthLabel(month),
-    count: 1,
-    dueDate: dateLabel(`${month}-05`),
-    today: dateLabel(todayISO()),
-    management: db.settings.managementName || 'الإدارة',
-    currency: currencySymbol(db.settings.currency),
+  const settings = { ...db.settings, waTemplate: template };
+  const late = lateTenants(db, settings)[0];
+  if (late) return buildReminder(late, settings).text;
+
+  const tenant = db.tenants.find((t) => t.status !== 'ended') || {
+    id: 'preview',
+    propertyId: db.properties[0]?.id,
+    name: 'أحمد الشمري',
+    unit: 'شقة 101',
+    rent: 3200,
+    dueDay: 5,
+    startDate: `${addMonths(currentMonth(), -2)}-01`,
+    phone: '0551234567',
   };
-  return fillTemplate(template, vars);
+  const property = propertyOf(db, tenant.propertyId) || db.properties[0] || { name: 'عمارة النخيل' };
+  let fin = computeTenant(tenant, db.payments.filter((p) => p.tenantId === tenant.id), settings);
+  if (!fin.arrears) {
+    const m1 = addMonths(currentMonth(), -2);
+    const m2 = addMonths(currentMonth(), -1);
+    fin = {
+      arrears: 6400,
+      overdueRows: [
+        { month: m1, remaining: 3200, dueISO: `${m1}-05` },
+        { month: m2, remaining: 3200, dueISO: `${m2}-05` },
+      ],
+      rows: [],
+      nextDue: { dueISO: `${currentMonth()}-05`, amount: 3200 },
+    };
+  }
+  return buildReminder({ tenant, property, fin }, settings).text;
 }
 
 /* =====================================================================
@@ -1224,11 +1239,14 @@ async function handleForm(form, submitter) {
     if (!/^\d{4,8}$/.test(pin)) return setFormError(form, 'الرقم السري يجب أن يتكون من 4 إلى 8 أرقام');
     const graceDays = Number(data.graceDays);
     if (!Number.isFinite(graceDays) || graceDays < 0 || graceDays > 60) return setFormError(form, 'مهلة السماح بين 0 و60 يوماً');
+    const legalDays = Number(data.legalDays);
+    if (!Number.isFinite(legalDays) || legalDays < 1 || legalDays > 30) return setFormError(form, 'مهلة الإجراءات النظامية بين 1 و30 يوماً');
     db.settings.managementName = data.managementName || 'إدارة عقار';
     db.settings.ownerName = data.ownerName || '';
     db.settings.currency = CURRENCIES[data.currency] ? data.currency : 'SAR';
     db.settings.countryCode = String(data.countryCode || '966').replace(/\D/g, '') || '966';
     db.settings.graceDays = Math.round(graceDays);
+    db.settings.legalDays = Math.round(legalDays);
     db.settings.pin = pin;
     ctx.save();
     ctx.cloud?.registerSite?.();

@@ -28,6 +28,15 @@ export const PAY_METHODS = ['نقداً', 'تحويل بنكي', 'شيك', 'نق
 export const DEFAULT_WA_TEMPLATE =
   'السلام عليكم {name}،\n' +
   'نود تذكيركم بأن إيجار {months} لم يُسدَّد بعد، والمبلغ المستحق {amount}.\n' +
+  '{details}\n' +
+  'نرجو التكرم بالسداد في أقرب وقت، ويسعدنا تواصلكم لأي استفسار.\n' +
+  '{legalNotice}\n' +
+  'شكراً لتعاونكم،\n' +
+  '{management} — {property}';
+
+const LEGACY_WA_TEMPLATE =
+  'السلام عليكم {name}،\n' +
+  'نود تذكيركم بأن إيجار {months} لم يُسدَّد بعد، والمبلغ المستحق {amount}.\n' +
   'نرجو التكرم بالسداد في أقرب وقت، ويسعدنا تواصلكم لأي استفسار.\n\n' +
   'شكراً لتعاونكم،\n' +
   '{management} — {property}';
@@ -233,6 +242,7 @@ export const DEFAULT_SETTINGS = {
   currency: 'SAR',
   countryCode: '966',
   graceDays: 3,
+  legalDays: 3,
   managementName: 'إدارة عقار',
   ownerName: '',
   waTemplate: DEFAULT_WA_TEMPLATE,
@@ -258,6 +268,10 @@ export function normalizeDb(raw) {
   if (!raw || typeof raw !== 'object') return base;
   const settings = { ...base.settings, ...(raw.settings && typeof raw.settings === 'object' ? raw.settings : {}) };
   settings.graceDays = clamp(Math.round(toNumber(settings.graceDays, 3)), 0, 60);
+  settings.legalDays = clamp(Math.round(toNumber(settings.legalDays, 3)), 1, 30);
+  if (!String(settings.waTemplate || '').trim() || String(settings.waTemplate).trim() === LEGACY_WA_TEMPLATE.trim()) {
+    settings.waTemplate = DEFAULT_WA_TEMPLATE;
+  }
   if (!CURRENCIES[settings.currency]) settings.currency = 'SAR';
   if (!/^\d{4,8}$/.test(String(settings.pin || ''))) settings.pin = DEFAULT_PIN;
   if (!String(settings.managementName || '').trim()) settings.managementName = base.settings.managementName;
@@ -592,18 +606,32 @@ export function monthsPhrase(rows) {
 
 export function buildReminder(entry, settings, today = todayISO()) {
   const { tenant, property, fin } = entry;
+  const currency = settings.currency || 'SAR';
   const rows = fin.overdueRows.length ? fin.overdueRows : fin.rows.filter((r) => r.remaining > 0).slice(-1);
+  const legalDays = clamp(Math.round(toNumber(settings.legalDays, 3)), 1, 30);
+  const details = fin.arrears > 0
+    ? [
+      'تفاصيل الأشهر غير المسددة:',
+      ...fin.overdueRows.map((r) => `• ${monthLabel(r.month)} — المتبقي ${formatMoney(r.remaining, currency)} — تاريخ الاستحقاق ${dateLabel(r.dueISO)}`),
+    ].join('\n')
+    : '';
+  const legalNotice = fin.arrears > 0
+    ? `في حال عدم السداد خلال ${legalDays} أيام من تاريخ هذه الرسالة، سنضطر لاتخاذ الإجراءات النظامية اللازمة لتحصيل المبلغ.`
+    : '';
   const vars = {
     name: tenant.name,
     property: property?.name || 'العقار',
     unit: tenant.unit || '—',
-    amount: formatMoney(fin.arrears > 0 ? fin.arrears : fin.nextDue.amount, settings.currency),
+    amount: formatMoney(fin.arrears > 0 ? fin.arrears : fin.nextDue.amount, currency),
     months: monthsPhrase(rows),
     count: rows.length,
+    details,
+    legalDays,
+    legalNotice,
     dueDate: fin.overdueRows[0]?.dueISO ? dateLabel(fin.overdueRows[0].dueISO) : dateLabel(fin.nextDue.dueISO),
     today: dateLabel(today),
     management: settings.managementName || 'الإدارة',
-    currency: currencySymbol(settings.currency),
+    currency: currencySymbol(currency),
   };
   const text = fillTemplate(settings.waTemplate || DEFAULT_WA_TEMPLATE, vars);
   return { text, vars, link: waLink(tenant.phone, text, settings.countryCode) };
