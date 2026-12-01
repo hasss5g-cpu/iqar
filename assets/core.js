@@ -626,6 +626,120 @@ export function buildReceiptMessage(tenant, payment, settings) {
   return { text, link: waLink(tenant.phone, text, settings.countryCode) };
 }
 
+export function receiptNumber(payment) {
+  const idPart = String(payment?.id || '').replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase() || '0000';
+  return `RC-${String(payment?.period || currentMonth()).replace('-', '')}-${idPart}`;
+}
+
+/**
+ * بيانات سند الاستلام المشتركة بين لوحة الإدارة والسند العام.
+ * data: { tenant, property, payment, settings, receiptNo, summary, issuedAt }
+ */
+export function buildReceiptPayload(data) {
+  return {
+    v: 1,
+    rn: data.receiptNo,
+    n: data.tenant?.name || '',
+    p: data.property?.name || '',
+    u: data.tenant?.unit || '',
+    r: Number(data.tenant?.rent) || 0,
+    c: data.settings?.currency || 'SAR',
+    mg: data.settings?.managementName || 'الإدارة',
+    ow: data.settings?.ownerName || '',
+    per: data.payment?.period,
+    amt: Number(data.payment?.amount) || 0,
+    paid: data.payment?.paidAt,
+    mi: Math.max(0, PAY_METHODS.indexOf(data.payment?.method)),
+    ref: data.payment?.ref || '',
+    notes: data.payment?.notes || '',
+    rem: Number(data.summary?.remaining) || 0,
+    total: Number(data.summary?.totalPaid) || 0,
+    arr: Number(data.summary?.arrears) || 0,
+    next: data.summary?.nextDueISO || '',
+    nextAmt: Number(data.summary?.nextAmount) || 0,
+    t: data.issuedAt || new Date().toISOString(),
+  };
+}
+
+export function payloadToReceipt(payload) {
+  if (!payload || typeof payload !== 'object' || !payload.n || !payload.per) {
+    throw new Error('بيانات السند غير صالحة');
+  }
+  return {
+    tenant: {
+      name: String(payload.n),
+      unit: String(payload.u || ''),
+      rent: Number(payload.r) || 0,
+    },
+    property: {
+      name: String(payload.p || 'العقار'),
+      city: '',
+    },
+    payment: {
+      id: 'shared',
+      period: /^\d{4}-\d{2}$/.test(String(payload.per)) ? String(payload.per) : currentMonth(),
+      amount: Number(payload.amt) || 0,
+      paidAt: isValidISO(payload.paid) ? payload.paid : todayISO(),
+      method: PAY_METHODS[Number(payload.mi)] || PAY_METHODS[0],
+      ref: String(payload.ref || ''),
+      notes: String(payload.notes || ''),
+    },
+    settings: {
+      currency: CURRENCIES[payload.c] ? payload.c : 'SAR',
+      managementName: String(payload.mg || 'الإدارة'),
+      ownerName: String(payload.ow || ''),
+    },
+    receiptNo: String(payload.rn || '—'),
+    summary: {
+      remaining: Number(payload.rem) || 0,
+      totalPaid: Number(payload.total) || 0,
+      arrears: Number(payload.arr) || 0,
+      nextDueISO: isValidISO(payload.next) ? payload.next : '',
+      nextAmount: Number(payload.nextAmt) || 0,
+    },
+    issuedAt: payload.t || new Date().toISOString(),
+  };
+}
+
+export function buildReceiptNotification(data, receiptUrl) {
+  const currency = data.settings?.currency || 'SAR';
+  const payment = data.payment || {};
+  const tenant = data.tenant || {};
+  const summary = data.summary || {};
+  const unit = tenant.unit ? ` — ${tenant.unit}` : '';
+  const lines = [
+    'سند استلام دفعة إيجار',
+    `رقم السند: ${data.receiptNo}`,
+    `تاريخ السداد: ${dateLabel(payment.paidAt)}`,
+    '',
+    `المستأجر: ${tenant.name || '—'}`,
+    `العقار: ${data.property?.name || '—'}${unit}`,
+    `عن شهر: ${monthLabel(payment.period)}`,
+    `المبلغ المستلم: ${formatMoney(payment.amount, currency)}`,
+    `طريقة السداد: ${payment.method || '—'}`,
+  ];
+  if (payment.ref) lines.push(`المرجع / الإيصال: ${payment.ref}`);
+  lines.push(
+    '',
+    `المتبقي عن الشهر: ${formatMoney(summary.remaining || 0, currency)}`,
+    `إجمالي المسدد: ${formatMoney(summary.totalPaid || 0, currency)}`,
+    `المتأخرات الحالية: ${summary.arrears > 0 ? formatMoney(summary.arrears, currency) : 'لا توجد متأخرات'}`
+  );
+  if (summary.nextDueISO) {
+    lines.push(`الاستحقاق القادم: ${dateLabel(summary.nextDueISO)} — ${formatMoney(summary.nextAmount || 0, currency)}`);
+  }
+  if (payment.notes) lines.push('', `ملاحظات: ${payment.notes}`);
+  if (receiptUrl) lines.push('', 'سند الاستلام للطباعة أو الحفظ:', receiptUrl);
+  lines.push('', `شكراً لكم — ${data.settings?.managementName || 'الإدارة'}`);
+  return lines.join('\n');
+}
+
+export function receiptLink(base, encoded) {
+  const root = String(base || '').replace(/index\.html?$/i, '').replace(/#.*$/, '');
+  const clean = root.endsWith('/') ? root : `${root}/`;
+  return `${clean}#/r/${encoded}`;
+}
+
 /* ------------------------------ الروابط المشفرة ------------------------------ */
 
 function bytesToB64url(bytes) {

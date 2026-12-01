@@ -13,6 +13,7 @@ import {
 import { icon, brandLockup, toast } from './ui.js';
 import { renderAdmin, bindAdmin } from './admin.js';
 import { renderTenantView } from './tenant.js';
+import { renderPublicReceipt } from './receipt.js';
 
 const appEl = document.getElementById('app');
 
@@ -294,6 +295,9 @@ function parseRoute() {
   if (seg[0] === 't') {
     return { kind: 'tenant', id: seg[1] || '', payload: seg[2] || '', sync: '' };
   }
+  if (seg[0] === 'r') {
+    return { kind: 'receipt', id: '', payload: seg[1] || '', sync: '' };
+  }
   const page = seg[0] === 'admin' ? seg[1] || 'dashboard' : seg[0];
   if (page === 'tenant') return { kind: 'admin', page: 'tenant', id: seg[2] || '', sync };
   if (ADMIN_PAGES.includes(page)) return { kind: 'admin', page, id: seg[2] || '', sync };
@@ -436,6 +440,14 @@ function bindLogin() {
 
 async function render() {
   const route = parseRoute();
+  if (route.kind === 'receipt') {
+    document.title = `سند استلام دفعة — ${APP_NAME}`;
+    const view = await renderPublicReceipt(route);
+    appEl.innerHTML = view.html;
+    if (view.bind) view.bind(appEl);
+    window.scrollTo(0, 0);
+    return;
+  }
   if (route.kind === 'tenant') {
     state.unlocked = isUnlocked();
     document.title = `كشف حساب المستأجر — ${APP_NAME}`;
@@ -488,11 +500,11 @@ function startSyncLoops() {
   loopsStarted = true;
 
   setInterval(() => {
-    if (!document.hidden && state.unlocked && cloudConfigured()) syncNow({ quiet: true });
+    if (!document.hidden && state.unlocked && cloudConfigured() && parseRoute().kind === 'admin') syncNow({ quiet: true });
   }, 60000);
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.unlocked && cloudConfigured()) syncNow({ quiet: true });
+    if (!document.hidden && state.unlocked && cloudConfigured() && parseRoute().kind === 'admin') syncNow({ quiet: true });
   });
 
   window.addEventListener('online', () => {
@@ -519,7 +531,7 @@ async function start() {
   try {
     const route = parseRoute();
     let linked = false;
-    if (route.kind !== 'tenant' && route.sync) {
+    if (route.kind === 'admin' && route.sync) {
       linked = await connectFromLink(route.sync);
       cleanSyncParam();
     }
@@ -527,7 +539,7 @@ async function start() {
     await render();
     startSyncLoops();
 
-    if (route.kind !== 'tenant' && cloudConfigured() && !linked) {
+    if (route.kind === 'admin' && cloudConfigured() && !linked) {
       const before = JSON.stringify({ ...state.db, updatedAt: null });
       initialCloudSync().then(() => {
         const after = JSON.stringify({ ...state.db, updatedAt: null });
@@ -558,7 +570,7 @@ async function start() {
 window.addEventListener('hashchange', async () => {
   document.body.classList.remove('nav-open');
   const route = parseRoute();
-  if (route.kind !== 'tenant' && route.sync) {
+  if (route.kind === 'admin' && route.sync) {
     await connectFromLink(route.sync);
     cleanSyncParam();
   }

@@ -4,17 +4,18 @@
 
 import {
   APP_NAME, CURRENCIES, PAY_METHODS, PROPERTY_TYPES, DEFAULT_PIN, DEFAULT_WA_TEMPLATE, DEFAULT_RECEIPT_TEMPLATE,
-  addMonths, buildReceiptMessage, buildReminder, buildTenantPayload, checkPin, collectionSummary,
+  addMonths, buildReceiptNotification, buildReceiptPayload, buildReminder, buildTenantPayload, checkPin, collectionSummary,
   computeTenant, createEmptyDb, currencySymbol, currentMonth, dateLabel, dateTimeLabel, daysBetween, dueDateFor,
   encodePayload, escapeHTML as e, formatMoney, formatNumber, formatPercent, isoOf, lateTenants,
   fillTemplate, isCompactViewport, monthLabel, monthLabelShort, monthOf, monthlySeries, normalizeDb, paymentsCsv, propertyStats,
-  tenantLink, tenantRows, todayISO, upcomingDues, waLink, paymentsForTenant,
+  receiptLink, receiptNumber, tenantLink, tenantRows, todayISO, upcomingDues, waLink, paymentsForTenant,
 } from './core.js';
 import {
   avatar, badge, brandLockup, brandMark, closeModal, confirmDialog, copyText, debounce, downloadFile,
   emptyState, field, formToObject, icon, openModal, printHTML, readFileText, selectField, statusBadge, textareaField, toast,
 } from './ui.js';
 import { barChart, gauge, miniLegend, progressBar } from './charts.js';
+import { renderReceiptSheet } from './receipt.js';
 
 const NAV = [
   { page: 'dashboard', label: 'لوحة التحكم', icon: 'dashboard' },
@@ -1569,31 +1570,45 @@ function openRemindAll() {
    سند القبض
    ===================================================================== */
 
-function receiptHTML(payment) {
+function buildReceiptData(payment) {
   const { db } = current;
   const tenant = tenantOf(db, payment.tenantId);
   const property = propertyOf(db, tenant?.propertyId);
-  const receiptNo = `RC-${String(payment.period).replace('-', '')}-${String(payment.id).replace(/[^a-z0-9]/gi, '').slice(-4).toUpperCase()}`;
-  return `<div class="receipt-sheet">
-    <div class="receipt-head">
-      <div style="display:flex;align-items:center;gap:12px">${brandMark(44)}<div><div style="font-weight:700;font-size:18px">${e(db.settings.managementName || 'عقار')}</div><div class="receipt-sub">${e(db.settings.ownerName || 'إدارة العقارات')}</div></div></div>
-      <div style="text-align:left"><div class="receipt-title">سند قبض إيجار</div><div class="receipt-sub">رقم ${e(receiptNo)} · ${e(dateLabel(payment.paidAt))}</div></div>
-    </div>
-    <div class="receipt-grid">
-      <div class="receipt-row"><span>المستأجر</span><b>${e(tenant?.name || '—')}</b></div>
-      <div class="receipt-row"><span>العقار</span><b>${e(property?.name || '—')}</b></div>
-      <div class="receipt-row"><span>الوحدة</span><b>${e(tenant?.unit || '—')}</b></div>
-      <div class="receipt-row"><span>عن شهر</span><b>${e(monthLabel(payment.period))}</b></div>
-      <div class="receipt-row"><span>طريقة السداد</span><b>${e(payment.method)}</b></div>
-      <div class="receipt-row"><span>المرجع / الإيصال</span><b>${e(payment.ref || '—')}</b></div>
-      <div class="receipt-row" style="border-bottom:0"><span>تاريخ السداد</span><b>${e(dateLabel(payment.paidAt))}</b></div>
-      <div class="receipt-row" style="border-bottom:0"><span>الإيجار الشهري</span><b>${e(formatMoney(tenant?.rent || 0, db.settings.currency))}</b></div>
-    </div>
-    <div class="receipt-amount"><span>المبلغ المستلم</span><b>${e(formatMoney(payment.amount, db.settings.currency))}</b></div>
-    ${payment.notes ? `<p class="receipt-note">ملاحظات: ${e(payment.notes)}</p>` : ''}
-    <p class="receipt-note">يُعد هذا السند إقراراً باستلام المبلغ المذكور أعلاه عن الشهر المحدد. في حال وجود أي اختلاف يرجى التواصل مع الإدارة خلال ٣ أيام.</p>
-    <div class="receipt-sign"><div>توقيع المستأجر</div><div>توقيع الإدارة</div></div>
-  </div>`;
+  if (!tenant) return null;
+  const fin = computeTenant(tenant, db.payments, db.settings);
+  const row = fin.rows.find((r) => r.month === payment.period);
+  return {
+    tenant: { name: tenant.name, unit: tenant.unit || '', rent: Number(tenant.rent) || 0 },
+    property: { name: property?.name || '', city: property?.city || '' },
+    payment: {
+      id: payment.id,
+      period: payment.period,
+      amount: payment.amount,
+      paidAt: payment.paidAt,
+      method: payment.method,
+      ref: payment.ref || '',
+      notes: payment.notes || '',
+    },
+    settings: {
+      currency: db.settings.currency,
+      managementName: db.settings.managementName || 'الإدارة',
+      ownerName: db.settings.ownerName || '',
+    },
+    receiptNo: receiptNumber(payment),
+    summary: {
+      remaining: row ? row.remaining : Math.max(0, (Number(tenant.rent) || 0) - payment.amount),
+      totalPaid: fin.totalPaid,
+      arrears: fin.arrears,
+      nextDueISO: fin.nextDue?.dueISO || '',
+      nextAmount: fin.nextDue?.amount || 0,
+    },
+    issuedAt: new Date().toISOString(),
+  };
+}
+
+function receiptHTML(payment) {
+  const data = buildReceiptData(payment);
+  return data ? renderReceiptSheet(data) : '';
 }
 
 function openReceipt(paymentId) {
@@ -1602,14 +1617,14 @@ function openReceipt(paymentId) {
   if (!payment) return;
   const tenant = tenantOf(db, payment.tenantId);
   openModal({
-    title: 'سند قبض الإيجار',
+    title: 'سند استلام الدفعة',
     subtitle: `${tenant?.name || ''} — ${monthLabel(payment.period)}`,
     size: 'lg',
     body: receiptHTML(payment),
     footer: `<button class="btn btn-ghost" type="button" data-close="1">إغلاق</button>
       <button class="btn btn-cancel" type="button" data-act="delete-payment" data-id="${e(payment.id)}">${icon('x')} إلغاء السداد</button>
-      <button class="btn btn-soft" type="button" data-act="send-receipt" data-id="${e(payment.id)}">${icon('whatsapp')} إرسال واتساب</button>
-      <button class="btn btn-primary" type="button" data-act="print" data-id="${e(payment.id)}">${icon('printer')} طباعة / PDF</button>`,
+      <button class="btn btn-primary" type="button" data-act="send-receipt" data-id="${e(payment.id)}">${icon('whatsapp')} إرسال الإشعار واتساب</button>
+      <button class="btn btn-soft" type="button" data-act="print" data-id="${e(payment.id)}">${icon('printer')} طباعة / PDF</button>`,
   });
 }
 
@@ -1619,12 +1634,27 @@ async function sendReceiptMessage(paymentId) {
   if (!payment) return;
   const tenant = tenantOf(db, payment.tenantId);
   if (!tenant) return;
-  const { link } = buildReceiptMessage(tenant, payment, db.settings);
-  if (!link) {
-    toast('لا يوجد رقم جوال صحيح لهذا المستأجر', 'error');
-    return;
+  try {
+    const data = buildReceiptData(payment);
+    const payload = buildReceiptPayload(data);
+    const encoded = await encodePayload(payload);
+    const url = receiptLink(siteBase(), encoded);
+    const text = buildReceiptNotification(data, url);
+    const link = waLink(tenant.phone, text, db.settings.countryCode);
+    if (!link) {
+      toast('لا يوجد رقم جوال صحيح لهذا المستأجر — أضف الرقم أولاً', 'error');
+      return;
+    }
+    const opened = window.open(link, '_blank', 'noopener');
+    if (!opened) {
+      toast('اسمح بالنوافذ المنبثقة لإرسال الإشعار', 'error');
+      return;
+    }
+    toast('تم تجهيز إشعار الاستلام مع رابط السند في واتساب');
+  } catch (err) {
+    console.error(err);
+    toast(err?.message || 'تعذر تجهيز إشعار الاستلام', 'error');
   }
-  window.open(link, '_blank', 'noopener');
 }
 
 /* =====================================================================

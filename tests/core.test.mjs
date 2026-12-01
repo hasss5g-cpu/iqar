@@ -4,6 +4,7 @@ import {
   buildTenantPayload, collectionSummary, computeTenant, createDemoDb, createEmptyDb, decodePayload,
   encodePayload, fillTemplate, formatMoney, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
   normalizePhone, paymentsCsv, propertyStats, tenantLink, upcomingDues, buildReminder, waLink,
+  buildReceiptNotification, buildReceiptPayload, payloadToReceipt, receiptLink, receiptNumber,
 } from '../assets/core.js';
 
 const TODAY = '2026-12-01';
@@ -109,6 +110,32 @@ assert.ok(csv.startsWith('\ufeff'));
 assert.ok(csv.includes('"الشهر","المستأجر"'));
 assert.equal(csv.split('\r\n').length, db.payments.length + 1);
 
+console.log('— إشعار استلام الدفعة —');
+const saraPayment = db.payments.filter((p) => p.tenantId === sara.id).sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1))[0];
+assert.match(receiptNumber(saraPayment), /^RC-2026\d{2}-[A-Z0-9]{4}$/);
+const receiptData = {
+  tenant: { name: sara.name, unit: sara.unit, rent: sara.rent },
+  property: { name: 'عمارة النخيل', city: 'الرياض' },
+  payment: { id: saraPayment.id, period: saraPayment.period, amount: saraPayment.amount, paidAt: saraPayment.paidAt, method: saraPayment.method, ref: saraPayment.ref, notes: '' },
+  settings: { currency: 'SAR', managementName: 'إدارة عقار', ownerName: 'عبدالرحمن السالم' },
+  receiptNo: receiptNumber(saraPayment),
+  summary: { remaining: 0, totalPaid: saraFin.totalPaid, arrears: saraFin.arrears, nextDueISO: saraFin.nextDue.dueISO, nextAmount: saraFin.nextDue.amount },
+  issuedAt: new Date().toISOString(),
+};
+const receiptPayload = buildReceiptPayload(receiptData);
+const receiptRound = payloadToReceipt(await decodePayload(await encodePayload(receiptPayload)));
+assert.equal(receiptRound.tenant.name, sara.name);
+assert.equal(receiptRound.receiptNo, receiptData.receiptNo);
+assert.equal(receiptRound.payment.amount, saraPayment.amount);
+assert.equal(receiptRound.summary.totalPaid, saraFin.totalPaid);
+assert.ok(receiptLink('https://user.github.io/iqar/', 'zPAYLOAD').endsWith('#/r/zPAYLOAD'));
+const receiptText = buildReceiptNotification(receiptData, 'https://user.github.io/iqar/#/r/zPAYLOAD');
+assert.ok(receiptText.includes('سند استلام دفعة إيجار'));
+assert.ok(receiptText.includes(sara.name));
+assert.ok(receiptText.includes('2,800'));
+assert.ok(receiptText.includes('#/r/zPAYLOAD'));
+assert.ok(receiptText.includes('إدارة عقار'));
+
 console.log('— تنسيق —');
 assert.equal(formatMoney(5600, 'SAR'), '5,600\u00a0ر.س');
 assert.equal(waLink('', 'x'), '');
@@ -161,5 +188,15 @@ assert.equal(view.bind instanceof Function, true);
 
 const missing = await renderTenantView({ id: 'nope', payload: '' }, db);
 assert.ok(missing.html.includes('هذا الرابط غير مكتمل'));
+
+console.log('— رسم السند العام —');
+const { renderPublicReceipt } = await import('../assets/receipt.js');
+const receiptView = await renderPublicReceipt({ payload: await encodePayload(receiptPayload) });
+assert.ok(receiptView.html.includes('سند استلام دفعة إيجار'));
+assert.ok(receiptView.html.includes(sara.name));
+assert.ok(receiptView.html.includes('تم الاستلام'));
+assert.ok(receiptView.html.includes('إجمالي المسدد'));
+assert.ok(!receiptView.html.includes('admin-shell'));
+assert.ok(!receiptView.html.includes('undefined'));
 
 console.log('\n✓ جميع الاختبارات نجحت');
