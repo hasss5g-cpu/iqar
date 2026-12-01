@@ -54,13 +54,9 @@ export function icon(name, cls = '') {
 export function brandMark(size = 44) {
   return `<span class="brand-mark" style="--mark:${size}px" aria-hidden="true">
     <svg viewBox="0 0 48 48" fill="none">
-      <rect width="48" height="48" rx="14" fill="url(#brandGrad)"/>
       <path d="M13 31.5V22.4L24 14l11 8.4v9.1" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M20 33h8" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/>
       <path d="M30.5 29.2h4.2M34.7 29.2v4.4" stroke="#e7c778" stroke-width="2.3" stroke-linecap="round"/>
-      <defs><linearGradient id="brandGrad" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#14806a"/><stop offset=".55" stop-color="#0d5d49"/><stop offset="1" stop-color="#083f31"/>
-      </linearGradient></defs>
     </svg>
   </span>`;
 }

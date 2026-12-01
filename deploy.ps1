@@ -38,7 +38,8 @@ git add -A
 
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
-  $msg = "عقار: إدارة العقارات وتحصيل الإيجارات $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+  $stamp = [DateTime]::Now.ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
+  $msg = "عقار: إدارة العقارات وتحصيل الإيجارات $stamp"
   git commit -m $msg *> $null
   Write-Host 'تم إنشاء Commit جديد.'
 } else {
@@ -75,17 +76,22 @@ if ($LASTEXITCODE -ne 0) {
 
 $url = if ($Repo -eq "$owner.github.io") { "https://$owner.github.io/" } else { "https://$owner.github.io/$Repo/" }
 Write-Host 'بانتظار اكتمال النشر…'
+Start-Sleep -Seconds 8
 $built = $false
-for ($i = 0; $i -lt 48; $i++) {
-  Start-Sleep -Seconds 5
+$retries = 0
+for ($i = 0; $i -lt 60; $i++) {
   $status = (gh api "repos/$owner/$Repo/pages" --jq '.status' 2>$null)
   if ($status -eq 'built') { $built = $true; break }
   if ($status -eq 'errored') {
-    Write-Host '  إعادة محاولة البناء…' -ForegroundColor Yellow
+    if ($retries -ge 2) { break }
+    $retries++
+    Write-Host '  إعادة محاولة البناء بعد فشل مؤقت…' -ForegroundColor Yellow
+    Start-Sleep -Seconds 12
     '{}' | gh api -X POST "repos/$owner/$Repo/pages/builds" --input - *> $null
   } else {
     Write-Host "  الحالة: $status"
   }
+  Start-Sleep -Seconds 5
 }
 
 Write-Host ''
