@@ -70,6 +70,7 @@ export function renderReceiptSheet(data) {
 
     ${payment.notes ? `<p class="receipt-note">ملاحظات: ${e(payment.notes)}</p>` : ''}
     <p class="receipt-note">يُعد هذا السند إقراراً باستلام المبلغ المذكور أعلاه عن الشهر المحدد. في حال وجود أي اختلاف يرجى التواصل مع الإدارة خلال ٣ أيام.</p>
+    <p class="receipt-thanks">شكراً لكم على سدادكم والتزامكم — ${e(settings.managementName || 'الإدارة')}</p>
     <div class="receipt-sign">
       <div>توقيع المستأجر</div>
       <div>توقيع الإدارة</div>

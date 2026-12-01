@@ -135,6 +135,7 @@ assert.ok(receiptText.includes(sara.name));
 assert.ok(receiptText.includes('2,800'));
 assert.ok(receiptText.includes('#/r/zPAYLOAD'));
 assert.ok(receiptText.includes('إدارة عقار'));
+assert.ok(receiptText.includes('نشكركم على سدادكم'));
 
 console.log('— تنسيق —');
 assert.equal(formatMoney(5600, 'SAR'), '5,600\u00a0ر.س');

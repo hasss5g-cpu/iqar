@@ -492,6 +492,7 @@ function tenantProfilePage(db, route) {
         <td class="hide-sm"><span class="hash">${e(p.ref || '—')}</span></td>
         <td><div class="table-actions">
           <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
+          <button class="icon-btn is-wa" type="button" data-act="send-receipt" data-id="${e(p.id)}" title="إرسال إشعار استلام واتساب">${icon('whatsapp')}</button>
           <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء هذه الدفعة">${icon('x')} إلغاء السداد</button>
         </div></td>
       </tr>`).join('') : `<tr><td colspan="6" class="table-empty">لم تُسجل أي دفعة لهذا المستأجر بعد.</td></tr>`}</tbody>
@@ -581,7 +582,8 @@ function paymentsPage(db) {
         <td><div class="cell-text"><strong>${e(dateLabel(r.due))}</strong><span>${r.late ? `<span class="text-danger">متأخر ${Math.max(0, daysBetween(r.due, today) - grace)} يوم</span>` : `يوم ${r.tenant.dueDay}`}</span></div></td>
         <td>${r.status === 'paid' ? badge('مسدد', 'success', true) : r.status === 'partial' ? badge('جزئي', 'warning', true) : badge('لم يسدد', 'neutral', true)}</td>
         <td><div class="table-actions">
-          ${r.paid > 0 ? `<button class="btn btn-sm btn-cancel" type="button" data-act="cancel-month" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}" title="إلغاء سداد هذا الشهر">${icon('x')} إلغاء السداد</button>` : ''}
+          ${r.paid > 0 ? `<button class="btn btn-sm btn-wa-soft" type="button" data-act="notify-month" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}" title="إرسال إشعار سداد وشكر عبر واتساب">${icon('whatsapp')} إشعار</button>` : ''}
+          ${r.paid > 0 ? `<button class="btn btn-sm btn-cancel" type="button" data-act="cancel-month" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}" title="إلغاء سداد هذا الشهر">${icon('x')} إلغاء</button>` : ''}
           <button class="btn btn-sm ${r.status === 'paid' ? 'btn-ghost' : 'btn-primary'}" type="button" data-act="add-payment" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}">${icon('plus')} تسجيل</button>
         </div></td>
       </tr>`).join('') : `<tr><td colspan="8" class="table-empty">لا يوجد مستأجرون مستحقون في هذا الشهر.</td></tr>`}</tbody>
@@ -598,6 +600,7 @@ function paymentsPage(db) {
         return `<tr><td class="row-strong">${e(tenant?.name || '—')}</td><td>${e(monthLabel(p.period))}</td><td class="num">${e(formatNumber(p.amount))}</td><td class="hide-sm">${e(dateLabel(p.paidAt))}</td><td class="hide-sm">${e(p.method)}</td>
           <td><div class="table-actions">
             <button class="icon-btn" type="button" data-act="receipt" data-id="${e(p.id)}" title="سند قبض">${icon('receipt')}</button>
+            <button class="icon-btn is-wa" type="button" data-act="send-receipt" data-id="${e(p.id)}" title="إرسال إشعار واتساب">${icon('whatsapp')}</button>
             <button class="btn btn-sm btn-cancel" type="button" data-act="delete-payment" data-id="${e(p.id)}" title="إلغاء السداد">${icon('x')} إلغاء</button>
           </div></td></tr>`;
       }).join('') : `<tr><td colspan="6" class="table-empty">لا توجد دفعات مسجلة بعد.</td></tr>`}</tbody>
@@ -1056,6 +1059,9 @@ async function handleAction(act, el) {
     }
     case 'send-receipt':
       await sendReceiptMessage(id);
+      break;
+    case 'notify-month':
+      await notifyMonth(tenantId, el.dataset.period);
       break;
     default:
       break;
@@ -1625,6 +1631,38 @@ function openReceipt(paymentId) {
       <button class="btn btn-cancel" type="button" data-act="delete-payment" data-id="${e(payment.id)}">${icon('x')} إلغاء السداد</button>
       <button class="btn btn-primary" type="button" data-act="send-receipt" data-id="${e(payment.id)}">${icon('whatsapp')} إرسال الإشعار واتساب</button>
       <button class="btn btn-soft" type="button" data-act="print" data-id="${e(payment.id)}">${icon('printer')} طباعة / PDF</button>`,
+  });
+}
+
+async function notifyMonth(tenantId, period) {
+  const { db } = current;
+  const tenant = tenantOf(db, tenantId);
+  if (!tenant) return;
+  const payments = db.payments
+    .filter((p) => p.tenantId === tenantId && p.period === period)
+    .sort((a, b) => (a.paidAt === b.paidAt ? (a.createdAt < b.createdAt ? 1 : -1) : a.paidAt < b.paidAt ? 1 : -1));
+  if (!payments.length) {
+    toast('لا توجد دفعة مسجلة لهذا الشهر', 'info');
+    return;
+  }
+  if (payments.length === 1) {
+    await sendReceiptMessage(payments[0].id);
+    return;
+  }
+  const rows = payments.map((p) => `<div class="list-row">
+    ${avatar(tenant.name)}
+    <div class="list-row-main">
+      <strong>${e(formatMoney(p.amount, db.settings.currency))}</strong>
+      <span>${e(dateLabel(p.paidAt))} · ${e(p.method)}${p.ref ? ` · ${e(p.ref)}` : ''}</span>
+    </div>
+    <button class="btn btn-sm btn-wa-soft" type="button" data-act="send-receipt" data-id="${e(p.id)}">${icon('whatsapp')} إرسال الإشعار</button>
+  </div>`).join('');
+  openModal({
+    title: `إشعارات سداد ${monthLabel(period)}`,
+    subtitle: `${tenant.name} — هذا الشهر فيه ${payments.length} دفعات، اختر الدفعة المطلوبة`,
+    body: `<div class="form-note" style="margin:0 0 12px">${icon('whatsapp')} سيُفتح واتساب برسالة استلام كاملة مع رابط السند، ويُرسل إلى رقم المستأجر المسجل.</div>
+      <div class="list-rows" style="border:1px solid var(--line);border-radius:12px;overflow:hidden">${rows}</div>`,
+    footer: `<button class="btn btn-ghost" type="button" data-close="1">إغلاق</button>`,
   });
 }
 

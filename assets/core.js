@@ -730,7 +730,7 @@ export function buildReceiptNotification(data, receiptUrl) {
   }
   if (payment.notes) lines.push('', `ملاحظات: ${payment.notes}`);
   if (receiptUrl) lines.push('', 'سند الاستلام للطباعة أو الحفظ:', receiptUrl);
-  lines.push('', `شكراً لكم — ${data.settings?.managementName || 'الإدارة'}`);
+  lines.push('', 'نشكركم على سدادكم والتزامكم، ونسعد بخدمتكم دائماً.', `— ${data.settings?.managementName || 'الإدارة'}`);
   return lines.join('\n');
 }
 
