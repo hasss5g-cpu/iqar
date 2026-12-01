@@ -84,6 +84,19 @@ export default {
       return createReceipt(request, env);
     }
 
+    if (request.method === 'POST' && path === '/site/register') {
+      return registerSite(request, env);
+    }
+
+    if (request.method === 'POST' && path === '/site/login') {
+      return loginSite(request, env);
+    }
+
+    const siteStatusMatch = path.match(/^\/site\/([a-z0-9-]{3,40})\/status$/);
+    if (siteStatusMatch && request.method === 'GET') {
+      return siteStatus(env, siteStatusMatch[1]);
+    }
+
     const receiptMatch = path.match(/^\/receipt\/([A-Za-z0-9]{6,32})$/);
     if (receiptMatch && request.method === 'GET') {
       return getReceipt(env, receiptMatch[1]);
@@ -130,8 +143,100 @@ async function createVault(request, env) {  let body = {};
   return json({ vaultId: id, key, syncCode: `${id}.${key}`, updatedAt: data ? now : null }, 201);
 }
 
-async function createReceipt(request, env) {
-  const length = Number(request.headers.get('content-length') || 0);
+const SITE_ID_RE = /^[a-z0-9-]{3,40}$/;
+const PIN_RE = /^\d{4,12}$/;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 12;
+
+async function registerSite(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'invalid_json' }, 400);
+  }
+  const siteId = String(body?.siteId || '');
+  const pin = String(body?.pin || '');
+  const vaultId = String(body?.vaultId || '');
+  const vaultKey = String(body?.vaultKey || '');
+  if (!SITE_ID_RE.test(siteId)) return json({ error: 'invalid_site', message: 'معرّف الموقع غير صالح' }, 400);
+  if (!PIN_RE.test(pin)) return json({ error: 'invalid_pin', message: 'الرقم السري يجب أن يكون من 4 إلى 12 رقماً' }, 400);
+  if (!validId(vaultId) || !vaultKey) return json({ error: 'invalid_vault' }, 400);
+
+  const vault = await env.DB.prepare('SELECT key_hash FROM vaults WHERE id = ?').bind(vaultId).first();
+  if (!vault) return json({ error: 'vault_not_found' }, 404);
+  if (await sha256(vaultKey) !== vault.key_hash) {
+    return json({ error: 'forbidden', message: 'مفتاح الخزنة غير صحيح' }, 403);
+  }
+
+  const salt = randomHex(16);
+  const pinHash = await sha256(`${salt}:${pin}`);
+  const now = new Date().toISOString();
+  const force = body?.force === true;
+  const existing = await env.DB.prepare('SELECT vault_id FROM sites WHERE id = ?').bind(siteId).first();
+  if (existing && existing.vault_id !== vaultId && !force) {
+    return json({ error: 'site_mismatch', message: 'هذا الموقع مرتبط بخزنة أخرى — استخدم بياناتها أو أكّد الاستبدال' }, 409);
+  }
+  await env.DB.prepare(
+    `INSERT INTO sites (id, pin_salt, pin_hash, vault_id, vault_key, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       pin_salt = excluded.pin_salt,
+       pin_hash = excluded.pin_hash,
+       vault_id = excluded.vault_id,
+       vault_key = excluded.vault_key,
+       updated_at = excluded.updated_at`
+  ).bind(siteId, salt, pinHash, vaultId, vaultKey, now).run();
+
+  return json({ ok: true, siteId, updatedAt: now });
+}
+
+async function siteStatus(env, siteId) {
+  const site = await env.DB.prepare('SELECT id FROM sites WHERE id = ?').bind(siteId).first();
+  return json({ registered: !!site });
+}
+
+async function loginSite(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'invalid_json' }, 400);
+  }
+  const siteId = String(body?.siteId || '');
+  const pin = String(body?.pin || '');
+  if (!SITE_ID_RE.test(siteId)) return json({ error: 'invalid_site' }, 400);
+  if (!PIN_RE.test(pin)) return json({ error: 'invalid_pin', message: 'أدخل الرقم السري كاملاً' }, 400);
+
+  const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+  const ipHash = (await sha256(`${siteId}:${ip}`)).slice(0, 40);
+  const windowStart = Math.floor(Date.now() / LOGIN_WINDOW_MS);
+
+  await env.DB.prepare('DELETE FROM login_attempts WHERE window_start < ?').bind(windowStart - 8).run();
+  const attempts = await env.DB.prepare(
+    'SELECT attempts FROM login_attempts WHERE ip_hash = ? AND window_start = ?'
+  ).bind(ipHash, windowStart).first();
+  if ((attempts?.attempts || 0) >= MAX_LOGIN_ATTEMPTS) {
+    return json({ error: 'rate_limited', message: 'محاولات كثيرة. حاول مرة أخرى بعد 15 دقيقة.' }, 429);
+  }
+  await env.DB.prepare(
+    `INSERT INTO login_attempts (ip_hash, window_start, attempts) VALUES (?, ?, 1)
+     ON CONFLICT(ip_hash, window_start) DO UPDATE SET attempts = attempts + 1`
+  ).bind(ipHash, windowStart).run();
+
+  const site = await env.DB.prepare('SELECT pin_salt, pin_hash, vault_id, vault_key FROM sites WHERE id = ?').bind(siteId).first();
+  if (!site) return json({ error: 'no_site', message: 'لا توجد بيانات سحابية لهذا الموقع بعد' }, 404);
+
+  const pinHash = await sha256(`${site.pin_salt}:${pin}`);
+  if (pinHash !== site.pin_hash) {
+    return json({ error: 'invalid_pin', message: 'الرقم السري لا يطابق بياناتك السحابية' }, 401);
+  }
+
+  await env.DB.prepare('DELETE FROM login_attempts WHERE ip_hash = ? AND window_start = ?').bind(ipHash, windowStart).run();
+  return json({ vaultId: site.vault_id, key: site.vault_key });
+}
+
+async function createReceipt(request, env) {  const length = Number(request.headers.get('content-length') || 0);
   if (length > MAX_RECEIPT_BODY) return json({ error: 'too_large' }, 413);
   let body;
   try {

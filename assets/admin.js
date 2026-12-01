@@ -263,10 +263,20 @@ function dashboardPage(db) {
 
 function cloudBannerHTML() {
   const cloud = current.ctx?.cloud?.info?.() || { configured: false, status: 'local' };
+  if (!cloud.configured && cloud.siteAvailable) {
+    return `<div class="banner banner-cloud">
+      ${icon('cloud')}
+      <div class="banner-body"><strong>توجد بيانات سحابية لهذا الموقع.</strong> حمّلها الآن لتظهر لك نفس العقارات والمستأجرين والدفعات الموجودة على أجهزتك الأخرى.</div>
+      <div class="banner-actions">
+        <button class="btn btn-sm btn-ghost" type="button" data-act="lock">${icon('logout')} الدخول بالرقم الصحيح</button>
+        <button class="btn btn-sm btn-primary" type="button" data-act="cloud-load-site">${icon('cloud')} تحميل بياناتي السحابية</button>
+      </div>
+    </div>`;
+  }
   if (!cloud.configured) {
     return `<div class="banner banner-cloud">
       ${icon('cloud')}
-      <div class="banner-body"><strong>بياناتك الآن على هذا المتصفح فقط.</strong> فعّل الحفظ السحابي لتفتحها من الجوال والكمبيوتر وتُحدَّث تلقائياً بين أجهزتك.</div>
+      <div class="banner-body"><strong>بياناتك الآن على هذا المتصفح فقط.</strong> فعّل الحفظ السحابي مرة واحدة، وستفتح نفس البيانات من أي جهاز بالرقم السري.</div>
       <div class="banner-actions">
         <a class="btn btn-sm btn-ghost" href="#/admin/settings">${icon('link')} ربط جهاز موجود</a>
         <button class="btn btn-sm btn-primary" type="button" data-act="cloud-enable">${icon('cloud')} تفعيل الحفظ السحابي</button>
@@ -670,17 +680,31 @@ function cloudSettingsCard() {
         ${badge('غير مفعّل', 'neutral')}
       </div>
       <div class="card-body">
+        ${cloud.siteAvailable ? `
+        <div class="cloud-intro">
+          ${icon('cloud')}
+          <div>
+            <strong>توجد بيانات سحابية لهذا الموقع</strong>
+            <p>اضغط «تحميل بياناتي السحابية» لعرض نفس العقارات والمستأجرين والدفعات الموجودة على أجهزتك الأخرى، أو سجّل الخروج وأدخل الرقم السري الصحيح.</p>
+          </div>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn btn-primary" type="button" data-act="cloud-load-site">${icon('cloud')} تحميل بياناتي السحابية</button>
+          <button class="btn btn-ghost" type="button" data-act="lock">${icon('logout')} الدخول بالرقم الصحيح</button>
+        </div>
+        ` : `
         <div class="cloud-intro">
           ${icon('cloud')}
           <div>
             <strong>بياناتك الآن محفوظة داخل هذا المتصفح فقط</strong>
-            <p>فعّل الحفظ السحابي مرة واحدة، وستُحفظ كل التعديلات تلقائياً في سحابة Cloudflare، وتظهر على أي جهاز تفتح عليه رابط الإدارة الموحّد.</p>
+            <p>فعّل الحفظ السحابي مرة واحدة، وستُحفظ كل التعديلات تلقائياً في سحابة Cloudflare، وتظهر على أي جهاز بالرقم السري.</p>
           </div>
         </div>
         <div class="cloud-actions">
           <button class="btn btn-primary" type="button" data-act="cloud-enable">${icon('cloud')} تفعيل الحفظ السحابي</button>
         </div>
-        <div class="form-note">فعّل الحفظ على جهاز واحد فقط. على بقية الأجهزة استخدم «رابط الإدارة الموحّد» أو ألصق رمز المزامنة في الأسفل — لا تُفعّل خزنة جديدة حتى لا تنفصل بياناتك.</div>
+        <div class="form-note">فعّل الحفظ على جهاز واحد فقط. على بقية الأجهزة أدخل الرقم السري نفسه، أو استخدم «رابط الإدارة الموحّد» — لا تُفعّل خزنة جديدة حتى لا تنفصل بياناتك.</div>
+        `}
         <div class="cloud-divider"><span>أو اربط هذا الجهاز بخزنة موجودة</span></div>
         <form data-form="cloud-link" class="cloud-link-form">
           <input class="input" name="code" dir="ltr" placeholder="الصق رمز المزامنة أو رابط الإدارة من جهازك الآخر" autocomplete="off" required>
@@ -722,7 +746,8 @@ function cloudSettingsCard() {
           <button class="btn btn-sm btn-soft" type="button" data-act="cloud-copy-link">${icon('copy')} نسخ الرابط</button>
           <a class="btn btn-sm btn-ghost" href="${e(adminLink)}" target="_blank" rel="noopener">${icon('external')} فتح</a>
         </div>
-        <p class="small muted">افتح هذا الرابط على أي جهاز، ثم أدخل الرقم السري. احفظه في مكان آمن — هو مفتاح الوصول لبياناتك السحابية، ولا تشاركه مع أحد.</p>
+        <p class="small muted">يمكنك الآن فتح نفس البيانات من أي جهاز بإدخال الرقم السري. الرابط الموحّد يربط الجهاز مباشرة دون خطوة إضافية — احفظه في مكان آمن.</p>
+        <p class="small" style="color:var(--danger);margin-top:4px">تنبيه: من يعرف الرقم السري يمكنه فتح بياناتك من أي جهاز. غيّره إلى رقم أقوى إن أمكن.</p>
       </div>
       <div class="cloud-meta">
         <span>معرّف الخزنة: <code dir="ltr">${e(cloud.vaultId.slice(0, 8))}…</code></span>
@@ -1004,6 +1029,9 @@ async function handleAction(act, el) {
     case 'cloud-enable':
       await enableCloud();
       break;
+    case 'cloud-load-site':
+      await loadCloudFromSite();
+      break;
     case 'cloud-disable':
       await disableCloud();
       break;
@@ -1203,6 +1231,7 @@ async function handleForm(form, submitter) {
     db.settings.graceDays = Math.round(graceDays);
     db.settings.pin = pin;
     ctx.save();
+    ctx.cloud?.registerSite?.();
     ctx.refresh();
     toast('تم حفظ الإعدادات');
     return true;
@@ -1374,6 +1403,28 @@ async function enableCloud() {
   } catch (err) {
     console.error(err);
     toast(err?.message || 'تعذر تفعيل الحفظ السحابي', 'error');
+  }
+}
+
+async function loadCloudFromSite() {
+  const { db, ctx } = current;
+  try {
+    const result = await ctx.cloud.loadFromPin(db.settings.pin);
+    if (result === 'cancelled') {
+      toast('أُلغي تحميل البيانات السحابية', 'info');
+      return;
+    }
+    ctx.refresh();
+    toast(result === 'uploaded'
+      ? 'تم رفع بيانات هذا الجهاز إلى السحابة'
+      : 'تم تحميل بياناتك السحابية — نفس البيانات على كل أجهزتك');
+  } catch (err) {
+    console.error(err);
+    if (err?.status === 401) {
+      toast('الرقم السري المحلي لا يطابق بيانات السحابة — استخدم «الدخول بالرقم الصحيح»', 'error');
+    } else {
+      toast(err?.message || 'تعذر تحميل البيانات السحابية', 'error');
+    }
   }
 }
 

@@ -3,14 +3,15 @@
    ===================================================================== */
 
 import {
-  APP_NAME, SESSION_KEY, DEFAULT_PIN, loadDb, saveDb, checkPin, currentMonth,
+  APP_NAME, SESSION_KEY, loadDb, saveDb, checkPin, currentMonth,
   monthLabel, normalizeDb, escapeHTML as esc,
 } from './core.js';
 import {
-  clearCloudConfig, cloudAdminLink, cloudConfigured, createVault, getCloudConfig,
-  isCloudDirty, linkVault, parseSyncCode, pullVault, pushVault, setCloudDirty,
+  applySiteConfig, clearCloudConfig, cloudAdminLink, cloudConfigured, createVault, getCloudConfig,
+  getSiteStatus, isCloudDirty, linkVault, loginSite, parseSyncCode, pullVault, pushVault,
+  registerSite as registerSiteCloud, setCloudDirty,
 } from './cloud.js';
-import { icon, brandLockup, toast } from './ui.js';
+import { confirmDialog, icon, brandLockup, toast } from './ui.js';
 import { renderAdmin, bindAdmin } from './admin.js';
 import { renderTenantView } from './tenant.js';
 import { renderPublicReceipt } from './receipt.js';
@@ -27,10 +28,14 @@ const cloudRuntime = {
   status: cloudConfigured() ? 'idle' : 'local',
   busy: false,
   error: '',
+  siteAvailable: false,
+  siteCheckedAt: 0,
+  provisioning: false,
 };
 
 let pendingNotice = '';
 let pushTimer = null;
+let provisionTimer = null;
 
 const SYNC_LABELS = {
   local: 'محلي',
@@ -63,6 +68,168 @@ function paintSyncChip() {
     if (label) label.textContent = SYNC_LABELS[cloudRuntime.status] || 'سحابي';
     el.title = cloudRuntime.error || SYNC_LABELS[cloudRuntime.status] || '';
   });
+}
+
+const DEMO_TENANT_IDS = ['tn_ahmad', 'tn_sara', 'tn_khaled', 'tn_noura', 'tn_aziz', 'tn_ufuq', 'tn_majed'];
+const DEMO_PROPERTY_IDS = ['pr_nakheel', 'pr_yasmin', 'pr_waha'];
+const DEMO_TENANT_NAMES = ['أحمد عبدالله الشمري', 'سارة محمد العتيبي', 'خالد سعد القحطاني', 'نورة فهد الدوسري', 'عبدالعزيز ناصر الحربي', 'شركة أفق التجارية', 'ماجد عمر الزهراني'];
+const DEMO_PROPERTY_NAMES = ['عمارة النخيل', 'فيلا الياسمين', 'مجمع الواحة التجاري'];
+
+function hasAnyData(db = state.db) {
+  return !!db && (db.properties.length > 0 || db.tenants.length > 0 || db.payments.length > 0);
+}
+
+function isPristineDemo(db) {
+  if (!db || !db.isDemo) return false;
+  const tenantIds = db.tenants.map((t) => t.id).sort().join('|');
+  const expectedTenants = DEMO_TENANT_IDS.slice().sort().join('|');
+  const propertyIds = db.properties.map((p) => p.id).sort().join('|');
+  const expectedProperties = DEMO_PROPERTY_IDS.slice().sort().join('|');
+  const tenantNames = db.tenants.map((t) => t.name).sort().join('|');
+  const expectedTenantNames = DEMO_TENANT_NAMES.slice().sort().join('|');
+  const propertyNames = db.properties.map((p) => p.name).sort().join('|');
+  const expectedPropertyNames = DEMO_PROPERTY_NAMES.slice().sort().join('|');
+  return tenantIds === expectedTenants
+    && propertyIds === expectedProperties
+    && tenantNames === expectedTenantNames
+    && propertyNames === expectedPropertyNames
+    && db.payments.length <= 73;
+}
+
+function hasLocalEdits() {
+  if (!state.db) return false;
+  if (!state.db.isDemo) return hasAnyData(state.db);
+  try {
+    if (localStorage.getItem('iqar.edited.v1') === '1') return true;
+  } catch { /* ignore */ }
+  return !isPristineDemo(state.db);
+}
+
+async function checkSiteAvailability(force = false) {
+  if (cloudConfigured()) {
+    cloudRuntime.siteAvailable = true;
+    return true;
+  }
+  const now = Date.now();
+  if (!force && now - cloudRuntime.siteCheckedAt < 30000) return cloudRuntime.siteAvailable;
+  try {
+    cloudRuntime.siteAvailable = await getSiteStatus();
+    cloudRuntime.siteCheckedAt = now;
+    return cloudRuntime.siteAvailable;
+  } catch (err) {
+    console.warn('site status unavailable', err);
+    return null;
+  }
+}
+
+async function registerCurrentSite(force = null) {
+  if (!cloudConfigured()) return false;
+  const config = getCloudConfig();
+  const useForce = force === null ? hasLocalEdits() : force;
+  try {
+    await registerSiteCloud(state.db.settings.pin, config.vaultId, config.key, useForce);
+    cloudRuntime.siteAvailable = true;
+    return true;
+  } catch (err) {
+    console.warn('site register failed', err);
+    if (err?.status === 409) {
+      cloudRuntime.siteAvailable = true;
+      if (!useForce) {
+        try {
+          const site = await loginSite(state.db.settings.pin);
+          if (site.vaultId !== config.vaultId) {
+            const mode = await loadSiteIntoState(site);
+            if (mode !== 'cancelled' && state.unlocked && canAdoptRemote()) render();
+          }
+        } catch (switchError) {
+          console.warn('site switch failed', switchError);
+        }
+      }
+    }
+    return false;
+  }
+}
+
+async function provisionSite() {
+  if (cloudRuntime.provisioning || cloudConfigured() || !state.unlocked) return false;
+  if (!hasLocalEdits() || !hasAnyData()) return false;
+  cloudRuntime.provisioning = true;
+  try {
+    const config = await createVault(state.db);
+    await registerSiteCloud(state.db.settings.pin, config.vaultId, config.key);
+    cloudRuntime.siteAvailable = true;
+    setCloudStatus('synced');
+    toast('تم تفعيل الحفظ السحابي تلقائياً — بياناتك متاحة من أي جهاز بنفس الرقم السري');
+    if (!document.body.classList.contains('modal-open') && state.unlocked) render();
+    return true;
+  } catch (err) {
+    console.warn('auto provision failed', err);
+    setCloudStatus('error', err?.message || 'تعذر تفعيل الحفظ السحابي');
+    return false;
+  } finally {
+    cloudRuntime.provisioning = false;
+  }
+}
+
+async function autoProvisionIfNeeded() {
+  if (cloudConfigured() || cloudRuntime.provisioning || !state.unlocked) return false;
+  if (!hasLocalEdits() || !hasAnyData()) return false;
+  const available = await checkSiteAvailability(true);
+  if (available !== false) return false;
+  return provisionSite();
+}
+
+function scheduleAutoProvision() {
+  if (cloudConfigured() || !state.unlocked) return;
+  if (!hasLocalEdits() || !hasAnyData()) return;
+  clearTimeout(provisionTimer);
+  provisionTimer = setTimeout(() => { autoProvisionIfNeeded(); }, 1500);
+}
+
+async function loadSiteIntoState(site) {
+  applySiteConfig(site);
+  let remote;
+  try {
+    remote = await pullVault();
+  } catch (err) {
+    clearCloudConfig();
+    throw err;
+  }
+  const remoteDb = remote?.data ? normalizeDb(remote.data) : null;
+  const localEdited = hasLocalEdits();
+
+  if (!remoteDb) {
+    await pushVault(state.db);
+    cloudRuntime.siteAvailable = true;
+    setCloudStatus('synced');
+    return 'pushed';
+  }
+
+  if (localEdited && isPristineDemo(remoteDb)) {
+    await pushVault(state.db);
+    cloudRuntime.siteAvailable = true;
+    setCloudStatus('synced');
+    return 'uploaded';
+  }
+
+  if (localEdited && !isPristineDemo(remoteDb)) {
+    const proceed = await confirmDialog({
+      title: 'تحميل بياناتك السحابية',
+      message: 'يوجد بيانات محلية على هذا الجهاز، وبيانات سحابية مرتبطة بهذا الرقم السري. تحميل السحابة سيستبدل البيانات المحلية.',
+      confirmText: 'تحميل البيانات السحابية',
+      danger: true,
+    });
+    if (!proceed) {
+      clearCloudConfig();
+      return 'cancelled';
+    }
+  }
+
+  state.db = remoteDb;
+  saveDb(state.db);
+  cloudRuntime.siteAvailable = true;
+  setCloudStatus('synced');
+  return 'pulled';
 }
 
 function canAdoptRemote() {
@@ -99,8 +266,13 @@ async function initialCloudSync() {
     } else {
       const remote = await pullVault();
       if (remote?.data) {
-        state.db = normalizeDb(remote.data);
-        saveDb(state.db);
+        const remoteDb = normalizeDb(remote.data);
+        if (hasLocalEdits() && isPristineDemo(remoteDb)) {
+          await pushVault(state.db);
+        } else {
+          state.db = remoteDb;
+          saveDb(state.db);
+        }
       } else {
         await pushVault(state.db);
       }
@@ -191,6 +363,11 @@ export const ctx = {
     if (cloudConfigured()) {
       setCloudDirty(true);
       scheduleCloudPush();
+    } else {
+      try {
+        localStorage.setItem('iqar.edited.v1', '1');
+      } catch { /* ignore */ }
+      scheduleAutoProvision();
     }
     return true;
   },
@@ -225,12 +402,19 @@ export const ctx = {
         lastSyncedAt: config?.lastSyncedAt || '',
         status: cloudRuntime.status,
         error: cloudRuntime.error,
+        siteAvailable: cloudRuntime.siteAvailable,
         adminLink: cloudAdminLink(adminBase()),
       };
     },
     async enable() {
       if (cloudConfigured()) return getCloudConfig();
       const config = await createVault(state.db);
+      try {
+        await registerSiteCloud(state.db.settings.pin, config.vaultId, config.key, true);
+        cloudRuntime.siteAvailable = true;
+      } catch (err) {
+        console.warn('site register after enable failed', err);
+      }
       setCloudStatus('synced');
       return config;
     },
@@ -242,8 +426,25 @@ export const ctx = {
       } else {
         await pushVault(state.db);
       }
+      try {
+        await registerCurrentSite(true);
+      } catch (err) {
+        console.warn('site register after link failed', err);
+      }
       setCloudStatus('synced');
       return remote;
+    },
+    async registerSite() {
+      return registerCurrentSite(true);
+    },
+    async loadSite() {
+      return checkSiteAvailability(true);
+    },
+    async loadFromPin(pin) {
+      const site = await loginSite(pin);
+      const result = await loadSiteIntoState(site);
+      if (result !== 'cancelled') cloudRuntime.siteAvailable = true;
+      return result;
     },
     async syncNow(options = {}) {
       return syncNow(options);
@@ -320,10 +521,7 @@ function cleanSyncParam() {
 /* ------------------------------- الدخول ------------------------------- */
 
 function loginView() {
-  const isDefaultPin = String(state.db.settings.pin || DEFAULT_PIN) === DEFAULT_PIN;
-  const pinHint = isDefaultPin
-    ? `الرقم السري الافتراضي <b dir="ltr">${DEFAULT_PIN}</b> — يمكنك تغييره من الإعدادات بعد الدخول.`
-    : 'أدخل الرقم السري الخاص بلوحة الإدارة.';
+  const pinHint = 'أدخل الرقم السري الخاص بلوحة الإدارة. يمكنك تغييره من الإعدادات بعد الدخول.';
   const cloudOn = cloudConfigured();
   return `<div class="auth">
     <section class="auth-art">
@@ -360,7 +558,7 @@ function loginView() {
         </form>
         <p class="auth-hint">${pinHint}</p>
       </div>
-      <p class="auth-foot">${APP_NAME} — ${cloudOn ? 'بياناتك محفوظة سحابياً وتُحدَّث تلقائياً بين أجهزتك.' : 'بياناتك محفوظة في هذا المتصفح فقط. فعّل الحفظ السحابي من الإعدادات لتفتحها من أي جهاز.'}</p>
+      <p class="auth-foot">${APP_NAME} — ${cloudOn ? 'بياناتك محفوظة سحابياً وتُحدَّث تلقائياً بين أجهزتك.' : 'أدخل الرقم السري — ستُحمَّل بياناتك السحابية تلقائياً إن كانت مفعّلة، وإلا ستعمل بالبيانات المحلية.'}</p>
     </section>
   </div>`;
 }
@@ -411,26 +609,94 @@ function bindLogin() {
     input.addEventListener('focus', () => input.select());
   });
 
-  form.addEventListener('submit', (ev) => {
+  let busy = false;
+
+  form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (busy) return;
     const entered = value();
     if (entered.length < 4) {
       errorEl.textContent = 'أدخل الرقم السري كاملاً.';
       return;
     }
-    if (checkPin(state.db, entered)) {
-      setUnlocked();
-      render();
-      return;
+
+    busy = true;
+    const submitButton = form.querySelector('button[type="submit"]');
+    const originalLabel = submitButton ? submitButton.innerHTML : '';
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = 'جارٍ التحقق…';
     }
-    const card = document.querySelector('.auth-card');
-    if (card) {
-      card.classList.add('shake');
-      setTimeout(() => card.classList.remove('shake'), 450);
+    errorEl.textContent = '';
+
+    let siteMissing = false;
+    let cloudWarning = false;
+
+    try {
+      if (!cloudConfigured()) {
+        let siteExists = false;
+        try {
+          siteExists = await getSiteStatus();
+        } catch (statusError) {
+          console.warn('site status check failed', statusError);
+          cloudWarning = true;
+        }
+
+        if (siteExists) {
+          try {
+            const site = await loginSite(entered);
+            const result = await loadSiteIntoState(site);
+            if (result === 'cancelled') {
+              errorEl.textContent = 'أُلغي تحميل البيانات السحابية.';
+              return;
+            }
+            cloudRuntime.siteAvailable = true;
+            setUnlocked();
+            render();
+            toast(result === 'uploaded'
+              ? 'تم رفع بيانات هذا الجهاز إلى السحابة — ستظهر على كل أجهزتك'
+              : 'تم تحميل بياناتك السحابية — نفس البيانات على كل أجهزتك');
+            return;
+          } catch (err) {
+            if (err?.status === 401 || err?.status === 429) {
+              errorEl.textContent = err.message || 'الرقم السري لا يطابق بياناتك السحابية.';
+              return;
+            }
+            if (err?.status === 404) {
+              siteMissing = true;
+            } else {
+              console.warn('site login unavailable', err);
+              cloudWarning = true;
+            }
+          }
+        } else {
+          siteMissing = true;
+        }
+      }
+
+      if (checkPin(state.db, entered)) {
+        setUnlocked();
+        render();
+        if (siteMissing && hasLocalEdits() && hasAnyData()) setTimeout(() => autoProvisionIfNeeded(), 500);
+        else if (cloudWarning) toast('تعذر التحقق من السحابة الآن — تم الدخول بالبيانات المحلية', 'info');
+        return;
+      }
+
+      const card = document.querySelector('.auth-card');
+      if (card) {
+        card.classList.add('shake');
+        setTimeout(() => card.classList.remove('shake'), 450);
+      }
+      errorEl.textContent = 'الرقم السري غير صحيح. حاول مرة أخرى.';
+      inputs.forEach((i) => { i.value = ''; i.classList.remove('is-filled'); });
+      focusAt(0);
+    } finally {
+      busy = false;
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.innerHTML = originalLabel;
+      }
     }
-    errorEl.textContent = 'الرقم السري غير صحيح. حاول مرة أخرى.';
-    inputs.forEach((i) => { i.value = ''; i.classList.remove('is-filled'); });
-    focusAt(0);
   });
 
   setTimeout(() => focusAt(0), 120);
@@ -548,6 +814,18 @@ async function start() {
         } else {
           paintSyncChip();
         }
+        if (cloudRuntime.status === 'synced') registerCurrentSite();
+      });
+    } else if (route.kind === 'admin' && cloudConfigured() && linked) {
+      registerCurrentSite();
+    } else if (route.kind === 'admin') {
+      checkSiteAvailability().then(async (available) => {
+        if (available === null) return;
+        if (available) {
+          if (state.unlocked && canAdoptRemote()) render();
+          return;
+        }
+        await autoProvisionIfNeeded();
       });
     }
 

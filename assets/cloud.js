@@ -8,6 +8,22 @@ export const SYNC_ENDPOINT = 'https://iqar-sync.bn-sport-alhasan.workers.dev';
 const CONFIG_KEY = 'iqar.cloud.v1';
 const DIRTY_KEY = 'iqar.cloud.dirty';
 
+export function getSiteId() {
+  const loc = typeof location !== 'undefined' ? location : null;
+  const host = String(loc?.hostname || 'local')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const port = String(loc?.port || '').replace(/[^0-9]/g, '');
+  const path = String(loc?.pathname || '/')
+    .replace(/index\.html?$/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  const id = `${host}${port ? `-${port}` : ''}${path ? `-${path}` : ''}`.slice(0, 40).replace(/-+$/g, '');
+  return id || 'iqar';
+}
+
 function storage() {
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
@@ -92,9 +108,19 @@ export function parseSyncCode(input) {
 }
 
 function errorMessage(status, payload, context = 'vault') {
-  if (status === 401 || status === 403) return 'مفتاح المزامنة غير صحيح — تحقق من رمز الربط';
-  if (status === 404) return context === 'receipt' ? 'رابط السند غير موجود أو غير صحيح' : 'الخزنة السحابية غير موجودة — تحقق من رمز الربط';
+  if (status === 401) {
+    return context === 'site'
+      ? (payload?.message || 'الرقم السري لا يطابق بياناتك السحابية')
+      : 'مفتاح المزامنة غير صحيح — تحقق من رمز الربط';
+  }
+  if (status === 403) {
+    return context === 'site'
+      ? (payload?.message || 'تعذر التحقق من مفتاح الخزنة')
+      : 'مفتاح المزامنة غير صحيح — تحقق من رمز الربط';
+  }
+  if (status === 404) return context === 'receipt' ? 'رابط السند غير موجود أو غير صحيح' : (context === 'site' ? 'لا توجد بيانات سحابية بعد' : 'الخزنة السحابية غير موجودة — تحقق من رمز الربط');
   if (status === 413) return 'حجم البيانات أكبر من المسموح في السحابة';
+  if (status === 429) return payload?.message || 'محاولات كثيرة — حاول بعد قليل';
   if (status === 503) return 'خدمة المزامنة مشغولة الآن — حاول بعد قليل';
   return payload?.message || 'تعذر إتمام عملية المزامنة';
 }
@@ -122,10 +148,16 @@ async function request(path, { method = 'GET', auth = '', body = null } = {}, co
     } catch {
       payload = {};
     }
-    if (!response.ok) throw new Error(errorMessage(response.status, payload, context));
+    if (!response.ok) {
+      const error = new Error(errorMessage(response.status, payload, context));
+      error.status = response.status;
+      error.payload = payload;
+      throw error;
+    }
     return payload;
   } catch (err) {
     if (err?.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالسحابة — تحقق من الإنترنت');
+    if (err?.status) throw err;
     if (err?.message && /مفتاح|الخزنة|حجم|خدمة|المزامنة/.test(err.message)) throw err;
     throw new Error('تعذر الاتصال بالسحابة — تحقق من الإنترنت ثم أعد المحاولة');
   } finally {
@@ -214,4 +246,41 @@ export function shortReceiptLink(base, id) {
   const root = String(base || '').replace(/index\.html?$/i, '').replace(/#.*$/, '');
   const clean = root.endsWith('/') ? root : `${root}/`;
   return `${clean}#/r/${id}`;
+}
+
+/* ------------------------------ ربط الخزنة بالموقع ------------------------------ */
+
+export async function registerSite(pin, vaultId, key, force = false) {
+  return request('/site/register', {
+    method: 'POST',
+    body: { siteId: getSiteId(), pin, vaultId, vaultKey: key, force: force === true },
+  }, 'site');
+}
+
+export async function loginSite(pin) {
+  const result = await request('/site/login', {
+    method: 'POST',
+    body: { siteId: getSiteId(), pin },
+  }, 'site');
+  if (!result?.vaultId || !result?.key) throw new Error('تعذر استلام بيانات الخزنة');
+  return result;
+}
+
+export async function getSiteStatus() {
+  const result = await request(`/site/${getSiteId()}/status`, {}, 'site');
+  return !!result?.registered;
+}
+
+export function applySiteConfig(site) {
+  const config = {
+    endpoint: SYNC_ENDPOINT,
+    vaultId: String(site.vaultId),
+    key: String(site.key),
+    syncCode: `${site.vaultId}.${site.key}`,
+    lastSyncedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  saveCloudConfig(config);
+  setCloudDirty(false);
+  return config;
 }
