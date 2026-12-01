@@ -1,0 +1,9 @@
+name = "iqar-sync"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "iqar-sync"
+database_id = "fdaea196-8a7d-4911-bd3c-9fdcd9b143d7"

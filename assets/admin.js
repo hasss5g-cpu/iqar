@@ -5,7 +5,7 @@
 import {
   APP_NAME, CURRENCIES, PAY_METHODS, PROPERTY_TYPES, DEFAULT_PIN, DEFAULT_WA_TEMPLATE, DEFAULT_RECEIPT_TEMPLATE,
   addMonths, buildReceiptMessage, buildReminder, buildTenantPayload, checkPin, collectionSummary,
-  computeTenant, createEmptyDb, currencySymbol, currentMonth, dateLabel, daysBetween, dueDateFor,
+  computeTenant, createEmptyDb, currencySymbol, currentMonth, dateLabel, dateTimeLabel, daysBetween, dueDateFor,
   encodePayload, escapeHTML as e, formatMoney, formatNumber, formatPercent, isoOf, lateTenants,
   fillTemplate, isCompactViewport, monthLabel, monthLabelShort, monthOf, monthlySeries, normalizeDb, paymentsCsv, propertyStats,
   tenantLink, tenantRows, todayISO, upcomingDues, waLink, paymentsForTenant,
@@ -33,6 +33,14 @@ const PAGE_META = {
   links: { title: 'روابط المستأجرين', sub: 'كشف حساب خاص لكل مستأجر' },
   settings: { title: 'الإعدادات', sub: 'بيانات المكتب والنسخ الاحتياطي' },
   tenant: { title: 'ملف المستأجر', sub: 'السجل المالي وحالة السداد' },
+};
+
+const SYNC_LABELS = {
+  idle: 'سحابي',
+  syncing: 'جارٍ الحفظ…',
+  synced: 'محفوظ سحابياً',
+  error: 'تعذر الاتصال',
+  local: 'محلي',
 };
 
 let current = { db: null, route: null, ctx: null };
@@ -124,6 +132,10 @@ function sidebar(db, page) {
 
 function topbar(db, page, route) {
   const meta = PAGE_META[page] || PAGE_META.dashboard;
+  const cloud = current.ctx?.cloud?.info?.() || { configured: false, status: 'local' };
+  const cloudChip = cloud.configured
+    ? `<button class="sync-chip sync-${cloud.status}" type="button" data-act="sync-now" data-sync-chip title="${e(cloud.error || 'مزامنة الآن')}">${icon(cloud.status === 'error' ? 'cloud-off' : 'cloud-check')}<span>${e(SYNC_LABELS[cloud.status] || 'سحابي')}</span></button>`
+    : '';
   return `<header class="topbar">
     <button class="icon-btn menu-btn" type="button" data-act="nav-open" aria-label="فتح القائمة">${icon('menu')}</button>
     <div class="topbar-title">
@@ -131,6 +143,7 @@ function topbar(db, page, route) {
       <p>${meta.sub}</p>
     </div>
     <div class="topbar-actions">
+      ${cloudChip}
       <span class="today-chip">${icon('calendar')} ${e(dateLabel(todayISO(), { weekday: true }))}</span>
       <button class="icon-btn" type="button" data-act="lock" title="قفل اللوحة" aria-label="قفل اللوحة">${icon('lock')}</button>
       <span class="avatar avatar-sm" title="${e(db.settings.ownerName || 'المالك')}">${e((db.settings.ownerName || db.settings.managementName || 'ع').slice(0, 2))}</span>
@@ -143,7 +156,7 @@ function topbar(db, page, route) {
    ===================================================================== */
 
 function dashboardPage(db) {
-  if (!db.properties.length && !db.tenants.length) return onboarding(db);
+  if (!db.properties.length && !db.tenants.length) return `${cloudBannerHTML()}${onboarding(db)}`;
 
   const today = todayISO();
   const month = currentMonth();
@@ -229,7 +242,7 @@ function dashboardPage(db) {
     </div>
   </div>` : '';
 
-  return `${demoBanner}
+  return `${cloudBannerHTML()}${demoBanner}
     <div class="page-head">
       <div>
         <span class="eyebrow">${icon('sparkles')} ملخص ${monthLabel(month)}</span>
@@ -244,6 +257,28 @@ function dashboardPage(db) {
     ${kpis}
     <div class="dash-grid">${chartCard}${gaugeCard}</div>
     <div class="dash-grid dash-grid-2">${lateCard}${upcomingCard}</div>`;
+}
+
+function cloudBannerHTML() {
+  const cloud = current.ctx?.cloud?.info?.() || { configured: false, status: 'local' };
+  if (!cloud.configured) {
+    return `<div class="banner banner-cloud">
+      ${icon('cloud')}
+      <div class="banner-body"><strong>بياناتك الآن على هذا المتصفح فقط.</strong> فعّل الحفظ السحابي لتفتحها من الجوال والكمبيوتر وتُحدَّث تلقائياً بين أجهزتك.</div>
+      <div class="banner-actions">
+        <a class="btn btn-sm btn-ghost" href="#/admin/settings">${icon('link')} ربط جهاز موجود</a>
+        <button class="btn btn-sm btn-primary" type="button" data-act="cloud-enable">${icon('cloud')} تفعيل الحفظ السحابي</button>
+      </div>
+    </div>`;
+  }
+  if (cloud.status === 'error') {
+    return `<div class="banner banner-error">
+      ${icon('cloud-off')}
+      <div class="banner-body"><strong>تعذر الاتصال بالسحابة.</strong> بياناتك محفوظة على هذا الجهاز، وسيُعاد المحاولة تلقائياً عند عودة الاتصال.</div>
+      <div class="banner-actions"><button class="btn btn-sm btn-ghost" type="button" data-act="sync-now">${icon('refresh')} إعادة المحاولة</button></div>
+    </div>`;
+  }
+  return '';
 }
 
 function lateRow(db, item) {
@@ -575,6 +610,8 @@ function paymentsPage(db) {
 
 function linksPage(db) {
   const today = todayISO();
+  const cloud = current.ctx?.cloud?.info?.() || { configured: false };
+  const adminLink = cloud.configured ? cloud.adminLink : `${siteBase()}#/admin`;
   const rows = db.tenants.map((tenant) => {
     const property = propertyOf(db, tenant.propertyId);
     const fin = computeTenant(tenant, db.payments, db.settings, today);
@@ -596,13 +633,13 @@ function linksPage(db) {
   </div>
 
   <div class="card" style="margin-bottom:16px">
-    <div class="card-head"><div><h3>رابط لوحة الإدارة</h3><p>هذا الرابط خاص بك — لا تشاركه مع المستأجرين.</p></div>${badge('محمي برقم سري', 'gold')}</div>
+    <div class="card-head"><div><h3>رابط لوحة الإدارة${cloud.configured ? ' الموحّد' : ''}</h3><p>هذا الرابط خاص بك — لا تشاركه مع المستأجرين.</p></div><div style="display:flex;gap:6px;flex-wrap:wrap">${cloud.configured ? badge('مزامنة سحابية', 'success', true) : ''}${badge('محمي برقم سري', 'gold')}</div></div>
     <div class="card-body" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <input class="input" dir="ltr" readonly value="${e(`${siteBase()}#/admin`)}" style="flex:1;min-width:240px;font-size:12px">
+      <input class="input" dir="ltr" readonly value="${e(adminLink)}" style="flex:1;min-width:240px;font-size:12px">
       <button class="btn btn-sm btn-ghost" type="button" data-act="copy-admin-link">${icon('copy')} نسخ</button>
-      <a class="btn btn-sm btn-soft" href="#/admin" target="_blank" rel="noopener">${icon('external')} فتح</a>
+      <a class="btn btn-sm btn-soft" href="${e(adminLink)}" target="_blank" rel="noopener">${icon('external')} فتح</a>
     </div>
-    <div class="link-note">${icon('shield')}<span>الحماية برقم سري (PIN) على هذا المتصفح. لا تُرسل بياناتك لأي خادم، لكن من يملك جهازك يمكنه الوصول — احرص على قفل اللوحة.</span></div>
+    <div class="link-note">${icon('shield')}<span>${cloud.configured ? 'هذا الرابط يحمل مفتاح المزامنة السحابية: افتحه على الجوال والكمبيوتر لتجد بياناتك نفسها. لا تشاركه مع أحد.' : 'الحماية برقم سري (PIN). فعّل الحفظ السحابي من الإعدادات لتفتح بياناتك من أي جهاز.'}</span></div>
   </div>
 
   <div class="card">
@@ -619,13 +656,86 @@ function linksPage(db) {
    الإعدادات
    ===================================================================== */
 
+function cloudSettingsCard() {
+  const cloud = current.ctx?.cloud?.info?.() || { configured: false, status: 'local' };
+  if (!cloud.configured) {
+    return `<section class="card cloud-card">
+      <div class="card-head">
+        <div><h3>الحفظ السحابي</h3><p>احفظ بياناتك في السحابة وافتحها من الجوال والكمبيوتر</p></div>
+        ${badge('غير مفعّل', 'neutral')}
+      </div>
+      <div class="card-body">
+        <div class="cloud-intro">
+          ${icon('cloud')}
+          <div>
+            <strong>بياناتك الآن محفوظة داخل هذا المتصفح فقط</strong>
+            <p>فعّل الحفظ السحابي مرة واحدة، وستُحفظ كل التعديلات تلقائياً في سحابة Cloudflare، وتظهر على أي جهاز تفتح عليه رابط الإدارة الموحّد.</p>
+          </div>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn btn-primary" type="button" data-act="cloud-enable">${icon('cloud')} تفعيل الحفظ السحابي</button>
+        </div>
+        <div class="form-note">فعّل الحفظ على جهاز واحد فقط. على بقية الأجهزة استخدم «رابط الإدارة الموحّد» أو ألصق رمز المزامنة في الأسفل — لا تُفعّل خزنة جديدة حتى لا تنفصل بياناتك.</div>
+        <div class="cloud-divider"><span>أو اربط هذا الجهاز بخزنة موجودة</span></div>
+        <form data-form="cloud-link" class="cloud-link-form">
+          <input class="input" name="code" dir="ltr" placeholder="الصق رمز المزامنة أو رابط الإدارة من جهازك الآخر" autocomplete="off" required>
+          <button class="btn btn-soft" type="submit">${icon('link')} ربط الجهاز</button>
+        </form>
+        <p class="form-error"></p>
+        <div class="form-note">عند الربط ستُستبدل بيانات هذا المتصفح ببياناتك السحابية. إيقاف المزامنة على أي جهاز لا يحذف بياناتك من السحابة.</div>
+      </div>
+    </section>`;
+  }
+
+  const adminLink = cloud.adminLink || `${siteBase()}#/admin`;
+  const statusText = cloud.status === 'error'
+    ? 'تعذر الاتصال بالسحابة'
+    : cloud.status === 'syncing'
+      ? 'جارٍ المزامنة…'
+      : 'متصل — بياناتك محفوظة سحابياً';
+  const lastSync = cloud.lastSyncedAt ? dateTimeLabel(cloud.lastSyncedAt) : 'لم تتم المزامنة بعد';
+  return `<section class="card cloud-card">
+    <div class="card-head">
+      <div><h3>الحفظ السحابي</h3><p>بياناتك محفوظة في Cloudflare وتُحدَّث تلقائياً بين أجهزتك</p></div>
+      ${badge('مفعّل', 'success', true)}
+    </div>
+    <div class="card-body">
+      <div class="cloud-status-row">
+        <div class="cloud-status cloud-${e(cloud.status)}">
+          ${icon(cloud.status === 'error' ? 'cloud-off' : 'cloud-check')}
+          <div><strong>${e(statusText)}</strong><span>آخر مزامنة: ${e(lastSync)}</span></div>
+        </div>
+        <div class="cloud-actions">
+          <button class="btn btn-sm btn-primary" type="button" data-act="cloud-sync">${icon('refresh')} مزامنة الآن</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-act="cloud-copy-code">${icon('copy')} رمز الربط</button>
+        </div>
+      </div>
+      <div class="cloud-link-box">
+        <label>رابط الإدارة الموحّد — افتحه على الجوال والكمبيوتر</label>
+        <div class="cloud-link-row">
+          <input class="input" dir="ltr" readonly value="${e(adminLink)}">
+          <button class="btn btn-sm btn-soft" type="button" data-act="cloud-copy-link">${icon('copy')} نسخ الرابط</button>
+          <a class="btn btn-sm btn-ghost" href="${e(adminLink)}" target="_blank" rel="noopener">${icon('external')} فتح</a>
+        </div>
+        <p class="small muted">افتح هذا الرابط على أي جهاز، ثم أدخل الرقم السري. الرابط يمنح وصولاً كاملاً لبياناتك — لا تشاركه مع أحد.</p>
+      </div>
+      <div class="cloud-meta">
+        <span>معرّف الخزنة: <code dir="ltr">${e(cloud.vaultId.slice(0, 8))}…</code></span>
+        <button class="btn btn-sm btn-cancel" type="button" data-act="cloud-disable">${icon('x')} إيقاف المزامنة على هذا الجهاز</button>
+      </div>
+    </div>
+  </section>`;
+}
+
 function settingsPage(db) {
   const s = db.settings;
+  const cloud = current.ctx?.cloud?.info?.() || { configured: false };
   const templatePreview = e(templatePreviewText(db));
   return `<div class="page-head">
-    <div><span class="eyebrow">${icon('settings')} التخصيص</span><h2>الإعدادات</h2><p>بيانات المكتب، قالب الواتساب، والنسخ الاحتياطي.</p></div>
+    <div><span class="eyebrow">${icon('settings')} التخصيص</span><h2>الإعدادات</h2><p>الحفظ السحابي، بيانات المكتب، قالب الواتساب، والنسخ الاحتياطي.</p></div>
   </div>
   <div class="split-grid">
+    ${cloudSettingsCard()}
     <section class="card">
       <div class="card-head"><div><h3>بيانات المكتب</h3><p>تظهر في كشوف الحساب والرسائل</p></div></div>
       <div class="card-body">
@@ -658,7 +768,7 @@ function settingsPage(db) {
     </section>
 
     <section class="card">
-      <div class="card-head"><div><h3>النسخ الاحتياطي</h3><p>بياناتك محفوظة في هذا المتصفح فقط</p></div>${icon('database', 'muted')}</div>
+      <div class="card-head"><div><h3>النسخ الاحتياطي</h3><p>${cloud.configured ? 'نسخة إضافية للحماية والاستعادة على أي جهاز' : 'بياناتك محفوظة في هذا المتصفح فقط'}</p></div>${icon('database', 'muted')}</div>
       <div class="card-body">
         <p class="small muted" style="margin-bottom:14px">صدّر نسخة JSON احتفظ بها في مكان آمن، أو استوردها على جهاز آخر لاستكمال العمل. يُنصح بأخذ نسخة بعد كل تسجيل دفعات.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -875,10 +985,35 @@ async function handleAction(act, el) {
     case 'download-links':
       await downloadAllLinks();
       break;
-    case 'copy-admin-link':
-      if (await copyText(`${siteBase()}#/admin`)) toast('تم نسخ رابط لوحة الإدارة');
+    case 'copy-admin-link': {
+      const info = current.ctx?.cloud?.info?.();
+      const link = info?.configured ? info.adminLink : `${siteBase()}#/admin`;
+      if (await copyText(link)) toast('تم نسخ رابط الإدارة');
       else toast('تعذر النسخ', 'error');
       break;
+    }
+    case 'sync-now':
+    case 'cloud-sync':
+      await ctx.cloud.syncNow();
+      break;
+    case 'cloud-enable':
+      await enableCloud();
+      break;
+    case 'cloud-disable':
+      await disableCloud();
+      break;
+    case 'cloud-copy-code': {
+      const info = ctx.cloud.info();
+      if (await copyText(info.syncCode)) toast('تم نسخ رمز الربط — الصقه في الجهاز الآخر');
+      else toast('تعذر النسخ', 'error');
+      break;
+    }
+    case 'cloud-copy-link': {
+      const info = ctx.cloud.info();
+      if (await copyText(info.adminLink)) toast('تم نسخ رابط الإدارة الموحّد');
+      else toast('تعذر النسخ', 'error');
+      break;
+    }
     case 'export-json':
       exportJson();
       break;
@@ -930,6 +1065,25 @@ async function handleForm(form, submitter) {
   const kind = form.dataset.form;
   const { db, ctx } = current;
   const data = formToObject(form);
+
+  if (kind === 'cloud-link') {
+    const code = String(data.code || '').trim();
+    if (!code) return setFormError(form, 'الصق رمز المزامنة أو رابط الإدارة أولاً');
+    const hasLocalData = db.tenants.length > 0 && !db.isDemo;
+    if (hasLocalData) {
+      const proceed = await confirmDialog({
+        title: 'ربط هذا الجهاز بالسحابة',
+        message: 'سيتم استبدال بيانات هذا المتصفح ببياناتك المحفوظة في السحابة. هل تريد المتابعة؟',
+        confirmText: 'ربط واستبدال',
+        danger: true,
+      });
+      if (!proceed) return;
+    }
+    await ctx.cloud.link(code);
+    ctx.refresh();
+    toast('تم ربط هذا الجهاز بالسحابة وتحميل بياناتك');
+    return true;
+  }
 
   if (kind === 'property') {
     const name = (data.name || '').trim();
@@ -1182,6 +1336,43 @@ function openPaymentForm({ tenantId = '', period = '' } = {}) {
 /* =====================================================================
    إجراءات الحذف
    ===================================================================== */
+
+async function enableCloud() {
+  const { ctx } = current;
+  try {
+    const info = ctx.cloud.info();
+    if (info.configured) {
+      toast('الحفظ السحابي مفعّل بالفعل', 'info');
+      return;
+    }
+    const proceed = await confirmDialog({
+      title: 'تفعيل الحفظ السحابي',
+      message: 'سيتم رفع بياناتك الحالية إلى سحابة Cloudflare وحفظ كل تعديل تلقائياً. إن كنت فعّلت المزامنة على جهاز آخر، لا تُفعّلها هنا — استخدم «ربط جهاز موجود» برمز المزامنة بدلاً من ذلك.',
+      confirmText: 'تفعيل الآن',
+    });
+    if (!proceed) return;
+    await ctx.cloud.enable();
+    ctx.refresh();
+    toast('تم تفعيل الحفظ السحابي — انسخ رابط الإدارة الموحّد لبقية أجهزتك');
+  } catch (err) {
+    console.error(err);
+    toast(err?.message || 'تعذر تفعيل الحفظ السحابي', 'error');
+  }
+}
+
+async function disableCloud() {
+  const { ctx } = current;
+  const proceed = await confirmDialog({
+    title: 'إيقاف المزامنة على هذا الجهاز',
+    message: 'ستبقى بياناتك محفوظة في السحابة وعلى هذا الجهاز، لكن التعديلات الجديدة هنا لن تُزامن حتى تعيد الربط.',
+    confirmText: 'إيقاف المزامنة',
+    danger: true,
+  });
+  if (!proceed) return;
+  ctx.cloud.disable();
+  ctx.refresh();
+  toast('تم إيقاف المزامنة على هذا الجهاز — بياناتك السحابية محفوظة');
+}
 
 async function deleteProperty(id) {
   const { db, ctx } = current;

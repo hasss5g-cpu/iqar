@@ -1,5 +1,5 @@
 /* عقار — Service Worker (عمل دون اتصال + تحديث هادئ) */
-const CACHE = 'iqar-v1.0.3';
+const CACHE = 'iqar-v2.0.0';
 const SHELL = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const SHELL = [
   './manifest.webmanifest',
   './assets/theme.css',
   './assets/core.js',
+  './assets/cloud.js',
   './assets/ui.js',
   './assets/charts.js',
   './assets/admin.js',

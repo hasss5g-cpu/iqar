@@ -1,0 +1,199 @@
+/* =====================================================================
+   عقار — المزامنة السحابية
+   يخزّن نسخة البيانات في Cloudflare D1 عبر Worker، ويحافظ على نسخة محلية
+   للعمل دون اتصال. المفتاح السري يُحفظ في المتصفح ويُضمَّن في رابط الإدارة.
+   ===================================================================== */
+
+export const SYNC_ENDPOINT = 'https://iqar-sync.bn-sport-alhasan.workers.dev';
+const CONFIG_KEY = 'iqar.cloud.v1';
+const DIRTY_KEY = 'iqar.cloud.dirty';
+
+function storage() {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getCloudConfig() {
+  const store = storage();
+  if (!store) return null;
+  try {
+    const raw = store.getItem(CONFIG_KEY);
+    if (!raw) return null;
+    const cfg = JSON.parse(raw);
+    if (!cfg || !cfg.vaultId || !cfg.key) return null;
+    return {
+      endpoint: cfg.endpoint || SYNC_ENDPOINT,
+      vaultId: String(cfg.vaultId),
+      key: String(cfg.key),
+      syncCode: cfg.syncCode || `${cfg.vaultId}.${cfg.key}`,
+      lastSyncedAt: cfg.lastSyncedAt || '',
+      createdAt: cfg.createdAt || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCloudConfig(config) {
+  const store = storage();
+  if (!store) return;
+  store.setItem(CONFIG_KEY, JSON.stringify(config));
+}
+
+export function clearCloudConfig() {
+  const store = storage();
+  if (!store) return;
+  store.removeItem(CONFIG_KEY);
+  store.removeItem(DIRTY_KEY);
+}
+
+export function cloudConfigured() {
+  return !!getCloudConfig();
+}
+
+export function isCloudDirty() {
+  const store = storage();
+  try {
+    return store?.getItem(DIRTY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setCloudDirty(value) {
+  const store = storage();
+  if (!store) return;
+  try {
+    if (value) store.setItem(DIRTY_KEY, '1');
+    else store.removeItem(DIRTY_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function parseSyncCode(input) {
+  let raw = String(input || '').trim();
+  if (!raw) throw new Error('أدخل رمز المزامنة أولاً');
+  const marker = raw.match(/[?&]s=([^&\s]+)/);
+  if (marker) {
+    try {
+      raw = decodeURIComponent(marker[1]);
+    } catch {
+      raw = marker[1];
+    }
+  }
+  raw = raw.replace(/^#?\/?admin\??/i, '').replace(/^s=/, '');
+  const match = raw.match(/^([a-f0-9]{16,48})\.([a-f0-9]{24,96})$/i);
+  if (!match) throw new Error('رمز المزامنة غير صحيح — انسخه كاملاً من الإعدادات');
+  return { vaultId: match[1].toLowerCase(), key: match[2].toLowerCase() };
+}
+
+function errorMessage(status, payload) {
+  if (status === 401 || status === 403) return 'مفتاح المزامنة غير صحيح — تحقق من رمز الربط';
+  if (status === 404) return 'الخزنة السحابية غير موجودة — تحقق من رمز الربط';
+  if (status === 413) return 'حجم البيانات أكبر من المسموح في السحابة';
+  if (status === 503) return 'خدمة المزامنة مشغولة الآن — حاول بعد قليل';
+  return payload?.message || 'تعذر إتمام عملية المزامنة';
+}
+
+async function request(path, { method = 'GET', auth = '', body = null } = {}) {
+  const config = getCloudConfig();
+  const endpoint = config?.endpoint || SYNC_ENDPOINT;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const headers = {};
+    if (body) headers['content-type'] = 'application/json';
+    if (auth) headers.authorization = `Bearer ${auth}`;
+    const response = await fetch(`${endpoint}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    const text = await response.text();
+    let payload = {};
+    try {
+      payload = text ? JSON.parse(text) : {};
+    } catch {
+      payload = {};
+    }
+    if (!response.ok) throw new Error(errorMessage(response.status, payload));
+    return payload;
+  } catch (err) {
+    if (err?.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالسحابة — تحقق من الإنترنت');
+    if (err?.message && /مفتاح|الخزنة|حجم|خدمة|المزامنة/.test(err.message)) throw err;
+    throw new Error('تعذر الاتصال بالسحابة — تحقق من الإنترنت ثم أعد المحاولة');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function createVault(db) {
+  const result = await request('/vault', { method: 'POST', body: { data: db } });
+  if (!result.vaultId || !result.key) throw new Error('تعذر إنشاء الخزنة السحابية');
+  const config = {
+    endpoint: SYNC_ENDPOINT,
+    vaultId: result.vaultId,
+    key: result.key,
+    syncCode: result.syncCode || `${result.vaultId}.${result.key}`,
+    lastSyncedAt: result.updatedAt || new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  saveCloudConfig(config);
+  setCloudDirty(false);
+  return config;
+}
+
+export async function linkVault(syncCode) {
+  const { vaultId, key } = parseSyncCode(syncCode);
+  const result = await request(`/vault/${vaultId}`, { auth: key });
+  const config = {
+    endpoint: SYNC_ENDPOINT,
+    vaultId,
+    key,
+    syncCode: `${vaultId}.${key}`,
+    lastSyncedAt: result.updatedAt || '',
+    createdAt: new Date().toISOString(),
+  };
+  saveCloudConfig(config);
+  setCloudDirty(false);
+  return result;
+}
+
+export async function pullVault() {
+  const config = getCloudConfig();
+  if (!config) return null;
+  const result = await request(`/vault/${config.vaultId}`, { auth: config.key });
+  if (result.updatedAt) {
+    config.lastSyncedAt = result.updatedAt;
+    saveCloudConfig(config);
+  }
+  return result;
+}
+
+export async function pushVault(db) {
+  const config = getCloudConfig();
+  if (!config) return null;
+  const updatedAt = db.updatedAt || new Date().toISOString();
+  const result = await request(`/vault/${config.vaultId}`, {
+    method: 'PUT',
+    auth: config.key,
+    body: { data: db, updatedAt },
+  });
+  config.lastSyncedAt = result.updatedAt || updatedAt;
+  saveCloudConfig(config);
+  setCloudDirty(false);
+  return result;
+}
+
+export function cloudAdminLink(base, syncCode) {
+  const config = getCloudConfig();
+  const code = syncCode || config?.syncCode;
+  if (!code) return `${base}#/admin`;
+  return `${base}#/admin?s=${encodeURIComponent(code)}`;
+}
