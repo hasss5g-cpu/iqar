@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   buildTenantPayload, collectionSummary, computeTenant, createDemoDb, createEmptyDb, decodePayload,
-  encodePayload, fillTemplate, formatMoney, formatUnitLabel, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
+  dueDateFor, encodePayload, fillTemplate, formatMoney, formatUnitLabel, lateTenants, monthLabel, monthOf, monthsPhrase, normalizeDb,
   normalizePhone, paymentsCsv, propertyStats, tenantLink, upcomingDues, buildReminder, waLink,
   buildReceiptNotification, buildReceiptPayload, payloadToReceipt, receiptLink, receiptNumber,
 } from '../assets/core.js';
@@ -17,6 +17,7 @@ assert.equal(db.properties.length, 3);
 assert.equal(db.tenants.length, 7);
 assert.ok(db.payments.length > 60, 'يجب أن تحتوي البيانات التجريبية على دفعات كافية');
 assert.ok(db.payments.every((p) => p.method === 'تحويل بنكي'), 'كل الدفعات تحويل بنكي');
+assert.ok(db.tenants.every((t) => t.dueDay === 1), 'الإيجار يستحق يوم 1 لكل المستأجرين');
 assert.equal(new Set(db.tenants.map((t) => t.publicId)).size, db.tenants.length, 'معرّفات الروابط فريدة');
 
 console.log('— التحصيل الشهري —');
@@ -109,7 +110,8 @@ assert.equal(normalized.settings.graceDays, 60);
 assert.equal(normalized.settings.legalDays, 3);
 assert.ok(normalized.settings.waTemplate.includes('{details}'));
 assert.equal(normalized.payments[0].method, 'تحويل بنكي');
-assert.equal(normalized.tenants[0].dueDay, 28);
+assert.equal(normalized.tenants[0].dueDay, 1);
+assert.equal(dueDateFor('2026-12', 1), '2026-12-01');
 assert.equal(normalized.tenants[0].publicId.length >= 6, true);
 assert.equal(normalized.payments.length, 1);
 

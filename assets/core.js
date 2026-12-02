@@ -300,7 +300,7 @@ export function normalizeDb(raw) {
       phone: String(t.phone || '').trim(),
       unit: String(t.unit || '').trim(),
       rent: Math.max(0, round2(toNumber(t.rent, 0))),
-      dueDay: clamp(Math.round(toNumber(t.dueDay, 1)), 1, 28),
+      dueDay: 1,
       startDate: isValidISO(t.startDate) ? t.startDate : todayISO(),
       endDate: isValidISO(t.endDate) ? t.endDate : '',
       deposit: Math.max(0, round2(toNumber(t.deposit, 0))),
@@ -945,18 +945,18 @@ export function createDemoDb(today = todayISO()) {
 
   const profiles = [
     { id: 'tn_ahmad', name: 'أحمد عبدالله الشمري', phone: '0551234567', propertyId: 'pr_nakheel', unit: 'شقة 101', rent: 3200, dueDay: 1, startOffset: 14, deposit: 3200, late: [], prepay: true },
-    { id: 'tn_sara', name: 'سارة محمد العتيبي', phone: '0552345678', propertyId: 'pr_nakheel', unit: 'شقة 102', rent: 2800, dueDay: 5, startOffset: 12, deposit: 2800, late: ['current-1', 'current-2'], prepay: false },
-    { id: 'tn_khaled', name: 'خالد سعد القحطاني', phone: '0553456789', propertyId: 'pr_nakheel', unit: 'شقة 201', rent: 3500, dueDay: 10, startOffset: 9, deposit: 3500, late: [], prepay: true },
+    { id: 'tn_sara', name: 'سارة محمد العتيبي', phone: '0552345678', propertyId: 'pr_nakheel', unit: 'شقة 102', rent: 2800, dueDay: 1, startOffset: 12, deposit: 2800, late: ['current', 'current-1', 'current-2'], prepay: false },
+    { id: 'tn_khaled', name: 'خالد سعد القحطاني', phone: '0553456789', propertyId: 'pr_nakheel', unit: 'شقة 201', rent: 3500, dueDay: 1, startOffset: 9, deposit: 3500, late: [], prepay: true },
     { id: 'tn_noura', name: 'نورة فهد الدوسري', phone: '0554567890', propertyId: 'pr_yasmin', unit: 'الفيلا', rent: 6500, dueDay: 1, startOffset: 11, deposit: 6500, late: [], prepay: true },
-    { id: 'tn_aziz', name: 'عبدالعزيز ناصر الحربي', phone: '0555678901', propertyId: 'pr_yasmin', unit: 'ملحق', rent: 2400, dueDay: 15, startOffset: 7, deposit: 2400, late: [], prepay: true },
-    { id: 'tn_ufuq', name: 'شركة أفق التجارية', phone: '0556789012', propertyId: 'pr_waha', unit: 'محل 1', rent: 9000, dueDay: 5, startOffset: 10, deposit: 9000, late: [], partial: { 'current-1': 4000 }, prepay: true },
-    { id: 'tn_majed', name: 'ماجد عمر الزهراني', phone: '0557890123', propertyId: 'pr_waha', unit: 'مكتب 3', rent: 4500, dueDay: 28, startOffset: 6, deposit: 4500, late: [], prepay: true },
+    { id: 'tn_aziz', name: 'عبدالعزيز ناصر الحربي', phone: '0555678901', propertyId: 'pr_yasmin', unit: 'ملحق', rent: 2400, dueDay: 1, startOffset: 7, deposit: 2400, late: [], prepay: true },
+    { id: 'tn_ufuq', name: 'شركة أفق التجارية', phone: '0556789012', propertyId: 'pr_waha', unit: 'محل 1', rent: 9000, dueDay: 1, startOffset: 10, deposit: 9000, late: [], partial: { 'current-1': 4000 }, prepay: true },
+    { id: 'tn_majed', name: 'ماجد عمر الزهراني', phone: '0557890123', propertyId: 'pr_waha', unit: 'مكتب 3', rent: 4500, dueDay: 1, startOffset: 6, deposit: 4500, late: [], prepay: true },
   ];
 
   const todayDay = parseISO(today).getDate();
   db.tenants = profiles.map((p) => {
     const startMonth = addMonths(now, -p.startOffset);
-    const startDate = `${startMonth}-${pad2(Math.min(p.dueDay, 5))}`;
+    const startDate = `${startMonth}-01`;
     return {
       id: p.id,
       propertyId: p.propertyId,

@@ -319,7 +319,7 @@ function onboarding(db) {
       </article>
       <article class="card prop-card">
         <div class="prop-head"><span class="prop-ico">${icon('users')}</span><div class="prop-title"><h3>2. أضف المستأجرين</h3><p>البيانات المالية ورقم الواتساب</p></div></div>
-        <p class="small muted">حدد الإيجار الشهري ويوم الاستحقاق ورقم الجوال لإرسال التذكيرات.</p>
+        <p class="small muted">الإيجار يستحق يوم 1 من كل شهر. أضف بيانات العقد ورقم الجوال لإرسال التذكيرات.</p>
         <button class="btn btn-soft" type="button" data-act="add-tenant">${icon('plus')} إضافة مستأجر</button>
       </article>
       <article class="card prop-card">
@@ -389,7 +389,7 @@ function tenantsPage(db) {
       </td>
       <td class="hide-sm"><div class="cell-text"><strong>${e(property?.name || '—')}</strong><span>${e(tenant.unit || 'بدون وحدة')}</span></div></td>
       <td class="num">${e(formatNumber(tenant.rent))}</td>
-      <td class="hide-sm"><div class="cell-text"><strong>${e(dateLabel(tenant.startDate))}</strong><span>استحقاق يوم ${tenant.dueDay}</span></div></td>
+      <td class="hide-sm"><div class="cell-text"><strong>${e(dateLabel(tenant.startDate))}</strong><span>استحقاق يوم 1</span></div></td>
       <td>${statusBadge(fin, tenant)}</td>
       <td class="num">${fin.arrears > 0 ? `<b class="text-danger">${e(formatNumber(fin.arrears))}</b>` : '<span class="muted">—</span>'}</td>
       <td>
@@ -474,7 +474,7 @@ function tenantProfilePage(db, route) {
   </section>`;
 
   const facts = `<div class="fact-grid">
-    <div class="fact"><span>${icon('wallet')} الإيجار الشهري</span><b>${e(formatMoney(tenant.rent, db.settings.currency))}</b><small>يستحق يوم ${tenant.dueDay} من كل شهر</small></div>
+    <div class="fact"><span>${icon('wallet')} الإيجار الشهري</span><b>${e(formatMoney(tenant.rent, db.settings.currency))}</b><small>يستحق يوم 1 من كل شهر</small></div>
     <div class="fact"><span>${icon('calendar')} الدفعة القادمة</span><b>${e(dateLabel(fin.nextDue.dueISO))}</b><small>${e(formatMoney(fin.nextDue.amount, db.settings.currency))}</small></div>
     <div class="fact"><span>${icon('chart')} نسبة الانتظام</span><b>${formatPercent(fin.onTimeRate)}</b><small>${fin.paidDueCount} من ${fin.dueCount} دفعة مستحقة</small></div>
     <div class="fact"><span>${icon('receipt')} إجمالي المدفوع</span><b>${e(formatMoney(fin.totalPaid, db.settings.currency))}</b><small>${fin.paymentsCount} دفعة مسجلة</small></div>
@@ -590,7 +590,7 @@ function paymentsPage(db) {
         <td class="num">${e(formatNumber(r.rent))}</td>
         <td class="num">${r.paid ? `<b class="text-success">${e(formatNumber(r.paid))}</b>` : '<span class="muted">0</span>'}</td>
         <td class="num">${r.remaining > 0 ? `<b class="${r.late ? 'text-danger' : ''}">${e(formatNumber(r.remaining))}</b>` : '<span class="muted">—</span>'}</td>
-        <td><div class="cell-text"><strong>${e(dateLabel(r.due))}</strong><span>${r.late ? `<span class="text-danger">متأخر ${Math.max(0, daysBetween(r.due, today) - grace)} يوم</span>` : `يوم ${r.tenant.dueDay}`}</span></div></td>
+        <td><div class="cell-text"><strong>${e(dateLabel(r.due))}</strong><span>${r.late ? `<span class="text-danger">متأخر ${Math.max(0, daysBetween(r.due, today) - grace)} يوم</span>` : 'يوم 1'}</span></div></td>
         <td>${r.status === 'paid' ? badge('مسدد', 'success', true) : r.status === 'partial' ? badge('جزئي', 'warning', true) : badge('لم يسدد', 'neutral', true)}</td>
         <td><div class="table-actions">
           ${r.paid > 0 ? `<button class="btn btn-sm btn-wa-soft" type="button" data-act="notify-month" data-tenant="${e(r.tenant.id)}" data-period="${e(month)}" title="إرسال إشعار سداد وشكر عبر واتساب">${icon('whatsapp')} إشعار</button>` : ''}
@@ -775,7 +775,7 @@ function settingsPage(db) {
             ${field({ label: 'اسم المالك', name: 'ownerName', value: s.ownerName, placeholder: 'مثال: عبدالرحمن السالم' })}
             ${selectField({ label: 'العملة', name: 'currency', value: s.currency, options: Object.entries(CURRENCIES).map(([code, c]) => ({ value: code, label: `${c.label} (${c.symbol})` })) })}
             ${field({ label: 'رمز الدولة للواتساب', name: 'countryCode', value: s.countryCode, placeholder: '966', hint: 'يُستخدم لأرقام الجوال المحلية التي تبدأ بـ 0' })}
-            ${field({ label: 'مهلة السماح (أيام)', name: 'graceDays', type: 'number', value: String(s.graceDays), attrs: 'min="0" max="60" step="1"', hint: 'بعد انتهاء المهلة يُعد المستأجر متأخراً' })}
+            ${field({ label: 'مهلة السماح (أيام)', name: 'graceDays', type: 'number', value: String(s.graceDays), attrs: 'min="0" max="60" step="1"', hint: 'بعد انتهاء المهلة يُعد المستأجر متأخراً — اجعلها 0 للمطالبة الفورية من يوم 1' })}
             ${field({ label: 'مهلة الإجراءات النظامية (أيام)', name: 'legalDays', type: 'number', value: String(s.legalDays ?? 3), attrs: 'min="1" max="30" step="1"', hint: 'تُذكر في رسالة تذكير المتأخرين' })}
             ${field({ label: 'الرقم السري للوحة', name: 'pin', value: s.pin, attrs: 'inputmode="numeric" autocomplete="off"', hint: 'من 4 إلى 8 أرقام' })}
           </div>
@@ -835,7 +835,7 @@ function templatePreviewText(db, template = db.settings.waTemplate) {
     name: 'أحمد الشمري',
     unit: 'شقة 101',
     rent: 3200,
-    dueDay: 5,
+    dueDay: 1,
     startDate: `${addMonths(currentMonth(), -2)}-01`,
     phone: '0551234567',
   };
@@ -1177,7 +1177,7 @@ async function handleForm(form, submitter) {
       propertyId: data.propertyId,
       unit: data.unit || '',
       rent: Math.round(rent * 100) / 100,
-      dueDay: Math.min(28, Math.max(1, Number(data.dueDay) || 1)),
+      dueDay: 1,
       startDate: data.startDate,
       endDate: data.status === 'ended' ? data.endDate || '' : '',
       status: data.status === 'ended' ? 'ended' : 'active',
@@ -1319,7 +1319,11 @@ function openTenantForm(tenant = null, presetPropertyId = '') {
         ${selectField({ label: 'العقار', name: 'propertyId', value: value.propertyId, options: propertyOptions, required: true })}
         ${field({ label: 'الوحدة', name: 'unit', value: value.unit || '', placeholder: 'شقة 101' })}
         ${field({ label: 'الإيجار الشهري', name: 'rent', type: 'number', value: value.rent ? String(value.rent) : '', required: true, attrs: 'min="1" step="0.01"' })}
-        ${field({ label: 'يوم الاستحقاق', name: 'dueDay', type: 'number', value: String(value.dueDay || 1), attrs: 'min="1" max="28" step="1"', hint: 'من 1 إلى 28' })}
+        <div class="field">
+          <span class="field-label">يوم الاستحقاق</span>
+          <div class="static-value">${icon('calendar')} يوم 1 من كل شهر</div>
+          <span class="field-hint">ثابت لجميع المستأجرين</span>
+        </div>
         ${field({ label: 'تاريخ بداية العقد', name: 'startDate', type: 'date', value: value.startDate || '', required: true })}
         ${field({ label: 'الوديعة', name: 'deposit', type: 'number', value: value.deposit ? String(value.deposit) : '', attrs: 'min="0" step="0.01"' })}
         ${selectField({ label: 'حالة العقد', name: 'status', value: value.status || 'active', options: [{ value: 'active', label: 'نشط' }, { value: 'ended', label: 'منتهي' }] })}

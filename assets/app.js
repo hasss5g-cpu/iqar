@@ -83,6 +83,14 @@ function hasNonBankPayments(rawDb) {
   return Array.isArray(rawDb?.payments) && rawDb.payments.some((p) => p.method !== DEFAULT_PAY_METHOD);
 }
 
+function hasNonFirstDueDay(rawDb) {
+  return Array.isArray(rawDb?.tenants) && rawDb.tenants.some((t) => Number(t.dueDay) !== 1);
+}
+
+function hasLegacyCloudData(rawDb) {
+  return hasNonBankPayments(rawDb) || hasNonFirstDueDay(rawDb);
+}
+
 function isPristineDemo(db) {
   if (!db || !db.isDemo) return false;
   const tenantIds = db.tenants.map((t) => t.id).sort().join('|');
@@ -200,7 +208,7 @@ async function loadSiteIntoState(site) {
     throw err;
   }
   const remoteDb = remote?.data ? normalizeDb(remote.data) : null;
-  const remoteHadOtherMethods = hasNonBankPayments(remote?.data);
+  const remoteHadLegacy = hasLegacyCloudData(remote?.data);
   const localEdited = hasLocalEdits();
 
   if (!remoteDb) {
@@ -232,7 +240,7 @@ async function loadSiteIntoState(site) {
 
   state.db = remoteDb;
   saveDb(state.db);
-  if (remoteHadOtherMethods) await pushVault(state.db);
+  if (remoteHadLegacy) await pushVault(state.db);
   cloudRuntime.siteAvailable = true;
   setCloudStatus('synced');
   return 'pulled';
@@ -273,13 +281,13 @@ async function initialCloudSync() {
       const remote = await pullVault();
       if (remote?.data) {
         const remoteDb = normalizeDb(remote.data);
-        const remoteHadOtherMethods = hasNonBankPayments(remote.data);
+        const remoteHadLegacy = hasLegacyCloudData(remote.data);
         if (hasLocalEdits() && isPristineDemo(remoteDb)) {
           await pushVault(state.db);
         } else {
           state.db = remoteDb;
           saveDb(state.db);
-          if (remoteHadOtherMethods) await pushVault(state.db);
+          if (remoteHadLegacy) await pushVault(state.db);
         }
       } else {
         await pushVault(state.db);
@@ -301,10 +309,10 @@ async function connectFromLink(syncCode) {
     }
     const remote = await linkVault(syncCode);
     if (remote?.data) {
-      const remoteHadOtherMethods = hasNonBankPayments(remote.data);
+      const remoteHadLegacy = hasLegacyCloudData(remote.data);
       state.db = normalizeDb(remote.data);
       saveDb(state.db);
-      if (remoteHadOtherMethods) await pushVault(state.db);
+      if (remoteHadLegacy) await pushVault(state.db);
     } else {
       await pushVault(state.db);
     }
@@ -332,18 +340,18 @@ async function syncNow({ quiet = false } = {}) {
     const remote = await pullVault();
     if (remote?.data) {
       const remoteDb = normalizeDb(remote.data);
-      const remoteHadOtherMethods = hasNonBankPayments(remote.data);
+      const remoteHadLegacy = hasLegacyCloudData(remote.data);
       if (!sameContent(remoteDb, state.db) && canAdoptRemote()) {
         state.db = remoteDb;
         saveDb(state.db);
-        if (remoteHadOtherMethods) await pushVault(state.db);
+        if (remoteHadLegacy) await pushVault(state.db);
         setCloudStatus('synced');
         cloudRuntime.busy = false;
         render();
         if (!quiet) toast('تمت المزامنة وتحديث البيانات من السحابة');
         return true;
       }
-      if (remoteHadOtherMethods && sameContent(remoteDb, state.db)) {
+      if (remoteHadLegacy && sameContent(remoteDb, state.db)) {
         await pushVault(state.db);
       }
     }
@@ -436,10 +444,10 @@ export const ctx = {
     async link(syncCode) {
       const remote = await linkVault(syncCode);
       if (remote?.data) {
-        const remoteHadOtherMethods = hasNonBankPayments(remote.data);
+        const remoteHadLegacy = hasLegacyCloudData(remote.data);
         state.db = normalizeDb(remote.data);
         saveDb(state.db);
-        if (remoteHadOtherMethods) await pushVault(state.db);
+        if (remoteHadLegacy) await pushVault(state.db);
       } else {
         await pushVault(state.db);
       }
@@ -879,3 +887,5 @@ document.addEventListener('keydown', (ev) => {
 window.IQAR = { ctx, get db() { return state.db; }, cloudRuntime };
 
 start();
+
+
